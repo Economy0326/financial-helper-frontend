@@ -1,6 +1,6 @@
 // Runs only from the guarded isolated PostgreSQL integration test.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -13,24 +13,27 @@ const other = process.env.FH_UI_OTHER_SESSION;
 const reviewDocumentId = process.env.FH_UI_REVIEW_DOCUMENT_ID;
 const reviewBasisUrl = process.env.FH_UI_REVIEW_BASIS_URL;
 const registrationRegistryId = process.env.FH_UI_REGISTRY_ID;
-if (!backend || !frontend || backend === 15432 || !account || !other || process.env.FH_UI_E2E !== "true") throw new Error("isolated test configuration required");
+const reservedPorts = [3000, 8080, 13000, 15432, 15439, 18080, 18092];
+if (![backend, frontend].every(port => Number.isInteger(port) && port > 1023 && port <= 65535 && !reservedPorts.includes(port))
+    || backend === frontend || !account || !other || process.env.FH_UI_E2E !== "true") throw new Error("isolated test configuration required");
 const root = process.cwd();
 const profile = await mkdtemp(path.join(tmpdir(), "fh-ui-e2e-"));
 const dist = `.next-ui-e2e-${randomUUID()}`;
 const distPath = path.join(root, dist);
 const isolatedTsconfig = `${distPath}.tsconfig.json`;
+const nextTypes = path.join(root, "next-env.d.ts");
+const previousTypes = await readFile(nextTypes).catch(error => { if (error.code !== "ENOENT") throw error; return null; });
 await copyFile(path.join(root, "tsconfig.json"), isolatedTsconfig);
 const chromePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
-const serverEnv = { ...process.env, NEXT_PUBLIC_API_BASE_URL: `http://localhost:${backend}/api/v1`, FH_UI_TEST_DIST_DIR: dist, NEXT_TELEMETRY_DISABLED: "1" };
-delete serverEnv.FH_UI_ACCOUNT_SESSION;
-delete serverEnv.FH_UI_OTHER_SESSION;
-for (const key of Object.keys(serverEnv)) if (/^(TEST_DB_|POSTGRES_|FH_TEST_)/.test(key)) delete serverEnv[key];
+const runtimeEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  /^(systemroot|windir|comspec|path|pathext|temp|tmp|userprofile|localappdata|appdata|programfiles(?:\(x86\))?|number_of_processors)$/i.test(name)));
+const serverEnv = { ...runtimeEnv, NEXT_PUBLIC_API_BASE_URL: `http://localhost:${backend}/api/v1`, FH_UI_TEST_DIST_DIR: dist, NEXT_TELEMETRY_DISABLED: "1" };
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", "--port", String(frontend)], {
   cwd: root, windowsHide: true, stdio: "ignore",
   env: serverEnv,
 });
 const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--disable-background-networking", "--disable-component-update", "--no-first-run", "--no-default-browser-check",
-  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { windowsHide: true, stdio: "ignore" });
+  "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { windowsHide: true, stdio: "ignore", env: runtimeEnv });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function waitFor(action, label, timeout = 120000) {
   const until = Date.now() + timeout;
@@ -52,7 +55,6 @@ try {
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let sequence = 0;
   const pending = new Map();
-  const requestCookies = [];
   let questionLogged = false;
   ws.onmessage = (event) => { const message = JSON.parse(event.data); if (message.id && pending.has(message.id)) {
     const { resolve, reject } = pending.get(message.id); pending.delete(message.id);
@@ -60,12 +62,6 @@ try {
     else resolve(message.result);
   } else if (message.method === "Runtime.consoleAPICalled") {
     if (message.params.args.some(arg => typeof arg.value === "string" && arg.value.includes("신규"))) questionLogged = true;
-  } else if (message.method === "Network.requestWillBeSentExtraInfo") {
-    const headers = Object.fromEntries(Object.entries(message.params.headers).map(([k,v]) => [k.toLowerCase(), String(v)]));
-    if (headers["x-xsrf-token"]) {
-      const values = (headers.cookie ?? "").split(";").map(x => x.trim()).filter(x => x.startsWith("XSRF-TOKEN="));
-      requestCookies.push({ count: values.length, matches: values.map(x => decodeURIComponent(x.slice(11)) === headers["x-xsrf-token"]) });
-    }
   }};
   function cdp(method, params = {}) { return new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); }); }
   async function evaluate(expression) {
@@ -78,9 +74,13 @@ try {
   const setCookie = await cdp("Network.setCookie", { name: "financial_helper_account", value: account, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
   if (!setCookie.success) throw new Error("synthetic session cookie failed");
   await cdp("Page.enable");
-  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `window.__testResponses=[];window.__testHttp=[];window.__testQuestions=[];const originalFetch=window.fetch;window.fetch=async(...a)=>{try{const h=new Headers(a[1]?.headers);const csrf=h.get('X-XSRF-TOKEN');const cookies=document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('XSRF-TOKEN='));const match=cookies.some(x=>decodeURIComponent(x.slice(11))===csrf);const r=await originalFetch(...a);window.__testHttp.push({path:new URL(String(a[0]),location.href).pathname,status:r.status,csrfHeader:!!csrf,csrfCookies:cookies.length,csrfMatch:match});if(String(a[0]).includes('information-evidence-snapshots')){try{if(a[1]?.body)window.__testQuestions.push(JSON.parse(a[1].body).question);window.__testResponses.push(await r.clone().json())}catch{}}return r}catch(e){window.__testHttp.push({status:'NETWORK_ERROR'});throw e}}` });
+  if (process.env.FH_DOCUMENT_BROWSER !== "true") await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `window.__testResponses=[];window.__testHttp=[];window.__testQuestions=[];const originalFetch=window.fetch;window.fetch=async(...a)=>{try{const h=new Headers(a[1]?.headers);const csrf=h.get('X-XSRF-TOKEN');const cookies=document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('XSRF-TOKEN='));const match=cookies.some(x=>decodeURIComponent(x.slice(11))===csrf);const r=await originalFetch(...a);window.__testHttp.push({path:new URL(String(a[0]),location.href).pathname,status:r.status,csrfHeader:!!csrf,csrfCookies:cookies.length,csrfMatch:match});if(String(a[0]).includes('information-evidence-snapshots')){try{if(a[1]?.body)window.__testQuestions.push(JSON.parse(a[1].body).question);window.__testResponses.push(await r.clone().json())}catch{}}return r}catch(e){window.__testHttp.push({status:'NETWORK_ERROR'});throw e}}` });
+  if (process.env.FH_DOCUMENT_BROWSER === "true") process.stdout.write("STEP next-startup\n");
   await waitFor(async () => (await fetch(`http://localhost:${frontend}/financial-information`)).ok, "Next startup");
-  if (process.env.FH_UI_FSC_PREVIEW_ONLY === "true") {
+  if (process.env.FH_DOCUMENT_BROWSER === "true") {
+    const { documentBrowser } = await import("./document-browser-flows.mjs");
+    await documentBrowser({ cdp, evaluate, waitFor, frontend, backend, account, other });
+  } else if (process.env.FH_UI_FSC_PREVIEW_ONLY === "true") {
     await cdp("Page.navigate", { url: `http://localhost:${frontend}/official-source-review/documents` });
     await waitFor(() => evaluate("!![...document.querySelectorAll('summary')].find(x=>x.textContent.includes('검토할 텍스트 등록'))"), "registration control");
     await evaluate("[...document.querySelectorAll('summary')].find(x=>x.textContent.includes('검토할 텍스트 등록')).click()");
@@ -241,8 +241,7 @@ try {
     try {
       await waitFor(() => evaluate("document.body.innerText.includes('비활성 READY 후보를 만들었습니다.')&&document.body.innerText.includes('Generation PROCESSING')&&document.body.innerText.includes('빌드 미시작')"), "READY candidate status", 30000);
     } catch {
-      const diagnostic = await evaluate("({http:window.__testHttp.filter(x=>x.path?.includes('ready-candidate')),alerts:[...document.querySelectorAll('[role=alert]')].map(x=>x.innerText)})");
-      throw new Error(`READY candidate failed: ${JSON.stringify(diagnostic)}`);
+      throw new Error("READY candidate failed");
     }
     await waitFor(() => clickReview("후보 빌드"), "build candidate button");
     await waitFor(() => evaluate("document.body.innerText.includes('후보 빌드를 마쳤습니다.')&&document.body.innerText.includes('빌드 BUILT')"), "candidate build status");
@@ -279,7 +278,7 @@ try {
   await setQuestion("신규");
   await waitFor(() => click("공식 근거 찾기"), "search button");
   try { await waitFor(() => evaluate("document.body.innerText.includes('확인된 문서 내용')"), "real search", 45000); }
-  catch { const diagnostic = await evaluate("({http:window.__testHttp,alert:document.querySelector('[role=alert]')?.innerText,status:document.querySelector('[role=status]')?.innerText})"); throw new Error(`real search: ${JSON.stringify({ ...diagnostic, requestCookies })}`); }
+  catch { throw new Error("isolated search failed"); }
   const textOk = await evaluate("['신규 대출','조건','예외','2025-01-01','현재 적용 여부 미확인','합성 안내','원문 위치:'].every(t=>document.body.innerText.includes(t))");
   if (!textOk) throw new Error("source, condition, exception or time context missing");
   if (await evaluate("!!document.querySelector('#clarification')")) throw new Error('unnecessary clarification');
@@ -354,6 +353,11 @@ try {
   process.exitCode = 1;
 } finally {
   ws?.close(); stopOwned(chrome); stopOwned(server);
+  // Next dev writes this file even with a custom distDir. Restore only our generated import.
+  if ((await readFile(nextTypes, "utf8").catch(() => "")).includes(`/${dist}/`)) {
+    if (previousTypes) await writeFile(nextTypes, previousTypes);
+    else await rm(nextTypes, { force: true });
+  }
   if (path.dirname(profile) === tmpdir() && path.basename(profile).startsWith("fh-ui-e2e-")) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   if (path.dirname(distPath) === root && path.basename(distPath).startsWith(".next-ui-e2e-")) await rm(distPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   if (path.dirname(isolatedTsconfig) === root && path.basename(isolatedTsconfig).startsWith(".next-ui-e2e-")) await rm(isolatedTsconfig, { force: true });
