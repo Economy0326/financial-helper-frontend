@@ -134,6 +134,7 @@ function QuestionFlow({ authenticated }: { authenticated: boolean }) {
     {authenticated && evidence.length > 0 && snapshotId && quota?.available && quota.remaining > 0 && <button disabled={busy} className="rounded-control border px-4 py-2 disabled:opacity-50" onClick={() => {
       if (explaining.current) return;
       explaining.current = true; const id = useInformationFlow.getState().begin(); setExplanationError("");
+      setExplanation(null);
       const requestId = crypto.randomUUID();
       void (async () => {
         try {
