@@ -1,4 +1,4 @@
-// Uses the Spring fixture's real HTTP routes. Only the provider and KURE are test doubles.
+// Uses the Spring fixture's real HTTP routes. KURE is a test double.
 export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backend, account, other }) {
   const origin = `http://localhost:${frontend}`;
   const api = `http://localhost:${backend}/api/v1`;
@@ -24,7 +24,7 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
     const expr = `[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)`;
     await expect(`!!(${expr})`, "button-"+({
       "금융정보 확인하기":"search","합성 테스트 합성 대출":"loan","합성 테스트 합성 예금":"deposit",
-      "결과 확인하기":"results","AI 쉬운 설명 요청":"explain","결과 저장하기":"save","삭제하기":"delete"
+      "결과 확인하기":"results","결과 저장하기":"save","삭제하기":"delete"
     }[label] ?? "select"));
     await waitFor(() => evaluate(`(()=>{const b=${expr}; if(!b)return false;b.click();return true})()`), "button", 30000);
   }
@@ -51,9 +51,6 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
       if (!result.success) throw new Error("fixture session unavailable");
     }
   }
-  const quota = count => body(`남은 횟수: ${count}/3회`);
-  const ai = "AI 쉬운 설명 요청";
-  const noDraft = `!${body("AI가 만든 쉬운 설명")} && !${body("private@example.invalid")}`;
   // Save only finite response states, synthetic report IDs and counts in the private tab.
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `{
     const send=window.fetch;window.__documentEvents=[];window.confirm=()=>true;
@@ -90,7 +87,7 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await expect(`${body("확인된 근거")} && ${body("공식 채널")}`, "public-faq-detail");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await search(question);
-  await expect(`${status("READY_CANDIDATES")} && ${body("확인된 근거")} && ${body("로그인한 사용자만")} && !${body("남은 횟수:")}`, "guest-evidence");
+  await expect(`${status("READY_CANDIDATES")} && ${body("확인된 근거")} && !${body("AI 쉬운 설명")} && !${body("남은 횟수:")}`, "guest-evidence");
   await expect("document.documentElement.scrollWidth <= innerWidth", "mobile-result");
   await cdp("Emulation.clearDeviceMetricsOverride");
   await visit("/reports");
@@ -124,22 +121,9 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await expect(`${body("지정된 금융기관")} && !${body("공식 채널")}`, "changed-previous-selection");
   await expect(`${body("현재 적용 여부 미확인")} && ${body("적용 조건")} && ${body("제외 및 예외")} && ${body("게시일:")}`, "source-and-qualifiers");
   await search("합성 예금 신청");
-  await expect(`${body("지정된 금융기관")} && !${body("공식 채널")} && ${body("외부 AI 전송 권한")}`, "other-product-ai-unavailable");
+  await expect(`${body("지정된 금융기관")} && !${body("공식 채널")} && !${body("AI 쉬운 설명")} && !window.__documentEvents.some(e=>["explanation","explanation-quota"].includes(e.route))`, "other-product-evidence-only");
 
   await search(question);
-  await expect(quota(3), "initial-quota");
-  await button(ai);
-  await expect(`${body("AI 서비스 오류")} && ${quota(3)} && ${noDraft}`, "generation-failure");
-  await button(ai);
-  await expect(`${body("생성된 설명을 검증하지")} && ${quota(3)} && ${noDraft}`, "verifier-rejection");
-  await button(ai);
-  await expect(`window.__documentEvents.filter(e=>e.route==='explanation').length===3 && ${quota(3)} && ${noDraft}`, "private-draft-blocked");
-  // Delay delivery of the real response to test duplicate clicks and the pending UI.
-  await evaluate("window.__holdRoute='explanation'");
-  await button(ai);
-  await expect("typeof window.__release==='function' && [...document.querySelectorAll('button')].some(b=>b.disabled && b.textContent.includes('AI 설명을 확인'))", "duplicate-guard");
-  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.includes('AI 설명을 확인')).click();window.__release()");
-  await expect(`${quota(2)} && ${body("AI가 만든 쉬운 설명")} && window.__documentEvents.filter(e=>e.route==='explanation').length===4`, "verified-success");
   await button("결과 저장하기");
   await expect(body("저장했어요"), "report-saved");
   const report = await evaluate("window.__documentEvents.find(e=>e.report)?.report");
@@ -156,27 +140,11 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await expect(body("저장했어요"), "comparison-saved");
 
   await search(question);
-  await expect(quota(2), "quota-after-reload");
-  await button(ai);
-  await expect(quota(1), "second-success");
-  await evaluate("window.__holdRoute='explanation'");
-  await button(ai);
-  await expect("typeof window.__release==='function'", "hold-old-response");
-  await expect(noDraft, "pending-retry-no-prior-success");
-  await evaluate("document.querySelector('header a[href=\"/\"]').click()");
-  await expect("location.pathname==='/'", "left-pending-explanation");
-  await evaluate("history.back()");
-  await expect("!!document.querySelector('#question')", "back-after-interruption");
-  await evaluate("window.__release()");
-  await expect(`document.querySelector('#question') && ${noDraft}`, "discard-old-explanation");
-  await search(question);
-  await expect(`${quota(0)} && ${body("오늘의 AI 이용 횟수를 모두")} && !${body(ai)}`, "quota-exhausted");
   await button("결과 저장하기");
   await expect(body("저장했어요"), "owner-report");
   const retained = await evaluate("window.__documentEvents.find(e=>e.report)?.report");
   await session(other);
   await search(question);
-  await expect(quota(3), "independent-account-quota");
   const foreignReport = await readStatus(reports + retained);
   const reviewerAccess = await readStatus("/source-review/document-claims");
   checkpoint("foreign-report-"+foreignReport+"-reviewer-"+reviewerAccess);
@@ -184,10 +152,10 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   const withoutCsrf = await evaluate(`fetch(${JSON.stringify(api+reports)}+${JSON.stringify(retained)},{method:'DELETE',credentials:'include'}).then(r=>r.status)`);
   checkpoint("missing-csrf-"+withoutCsrf);
   if (withoutCsrf !== 403) throw new Error("missing CSRF accepted");
-  await button(ai);
-  await expect(`${status("STALE")} && ${body("근거가 변경되어")} && !document.querySelector('article') && ${noDraft}`, "revoked-during-generation");
+  checkpoint("withdraw-fixture");
   await session(account);
   await visit("/reports");
+  await expect(`fetch(${JSON.stringify(api+reports+retained)},{credentials:'include'}).then(async r=>r.ok && (await r.json()).status==='STALE')`, "withdrawal-visible");
   await button(question);
   await expect(`${body("저장 당시 근거가 변경되어")} && !document.querySelector('article')`, "stored-report-stale");
   await visit("/reports");

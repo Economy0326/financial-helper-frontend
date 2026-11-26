@@ -6,6 +6,11 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
+process.on("uncaughtExceptionMonitor", error => {
+  const code = /^[A-Z_]{2,32}$/.test(error?.code) ? error.code.toLowerCase().replaceAll("_", "-") : "unknown";
+  process.stdout.write(`STEP browser-error-${code}\n`);
+});
+
 const backend = Number(process.env.FH_UI_BACKEND_PORT);
 const frontend = Number(process.env.FH_UI_FRONTEND_PORT);
 const account = process.env.FH_UI_ACCOUNT_SESSION;
@@ -284,9 +289,6 @@ try {
   if (await evaluate("!!document.querySelector('#clarification')")) throw new Error('unnecessary clarification');
   const initialClaim = await evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.find(e=>e.title==='합성 안내')?.claimId");
   if (!initialClaim) throw new Error('initial document claim identity missing');
-  await waitFor(() => click("근거 설명 확인하기"), "source explanation button");
-  await waitFor(() => evaluate("window.__testResponses.some(x=>x.status==='FALLBACK') && document.body.innerText.includes('원문 기반 안내')"), "external AI rights fallback");
-  if (await evaluate("document.body.innerText.includes('AI가 선택한 원문 기반 안내')")) throw new Error('fallback was labelled as AI');
   const setFollow = (value) => evaluate(`(()=>{const e=document.querySelector('#follow-up');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const beforeNewProduct = await evaluate("window.__testResponses.length");
   await setFollow("그럼 예금은");

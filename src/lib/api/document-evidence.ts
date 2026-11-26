@@ -9,8 +9,6 @@ export type DocumentEvidence = {
 export type ClarificationOption = { label: string; title: string; purpose: string | null };
 export type ClarificationSelection = { title: string; purpose?: string | null; excerpt?: string };
 export type EvidenceSnapshot = { snapshotId: string | null; status: string; evidence: DocumentEvidence[]; missingPurposes?: string[]; options?: ClarificationOption[] };
-export type EvidenceExplanation = { status: "AI_EXPLANATION" | "AI_SOURCE_BOUND" | "FALLBACK" | "STALE"; explanation: string | null; reason?: string | null };
-export type ExplanationQuota = { remaining: number; limit: number; resetsAt: string; available: boolean; reason?: string };
 export type EvidenceReport = {
   reportId: string; snapshotId: string; status: string; question: string | null;
   createdAt: string | null; explanation: string | null; evidence: DocumentEvidence[];
@@ -22,9 +20,6 @@ export const searchDocumentEvidence = (question: string, selection?: Clarificati
   apiFetch<EvidenceSnapshot>(root, { method: "POST", body: selection ? { question, selection } : { question }, cache: "no-store" });
 export const getEvidenceSnapshot = (id: string) =>
   apiFetch<EvidenceSnapshot>(`${root}/${encodeURIComponent(id)}`, { cache: "no-store" });
-export const explainDocumentEvidence = (id: string, requestId: string, question: string) =>
-  apiFetch<EvidenceExplanation>(`${root}/${encodeURIComponent(id)}/explanation`, { method: "POST", body: { requestId, question }, cache: "no-store" });
-export const getExplanationQuota = (snapshotId?: string) => apiFetch<ExplanationQuota>(`${root}/explanation-quota${snapshotId ? `?snapshotId=${encodeURIComponent(snapshotId)}` : ""}`, { cache: "no-store" });
 export const createEvidenceReport = (id: string, question: string) =>
   apiFetch<EvidenceReport>(`${root}/${encodeURIComponent(id)}/report`, { method: "POST", body: { question }, cache: "no-store" });
 export const getEvidenceReport = (id: string) =>
