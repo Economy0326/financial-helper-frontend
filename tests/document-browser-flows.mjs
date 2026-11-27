@@ -77,11 +77,13 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   const editor = process.env.FH_UI_REVIEW_SESSION;
   if (!editor) throw new Error("reviewer fixture required");
   await session(editor);
-  await visit("/official-source-review/documents/" + process.env.FH_UI_REVIEW_DOCUMENT_ID);
+  await visit("/official-source-review/documents/" + process.env.FH_UI_INHERITED_DOCUMENT_ID);
   await expect("[...document.querySelectorAll('[aria-label=\"검토 상태 필터\"] button')].some(b=>b.textContent==='승인2')", "reviewer-claim-summary");
 
   const panel = `document.querySelector('[aria-label="판본별 근거 비교"]')`;
   await expect(`${panel}?.querySelector('details:not([open]) summary')?.textContent.includes('승인 1건')`, "inherited-claim-collapsed");
+  await visit("/official-source-review/documents/" + process.env.FH_UI_REVIEW_DOCUMENT_ID);
+  await expect(body("동일 근거 · 결정 미승계"), "changed-usage-requires-review");
   await expect(`[...${panel}.querySelectorAll('select')].length===2 && [...${panel}.querySelectorAll('select')].every(s=>s.value==='' && s.options.length===2) && !${panel}.querySelector('mark')`, "unlinked-claims-separate");
   for (const index of [0, 1]) {
     await evaluate(`(()=>{const s=${panel}.querySelectorAll('select')[${index}];s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -182,6 +184,28 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await visit("/reports");
   await button(comparison);
   await expect(`${body("일부 근거가 변경되어")} && ${body("지정된 금융기관")} && !${body("공식 채널")}`, "stored-report-partial");
+  await session(other);
+  await visit("/home");
+  const unreadUrl = JSON.stringify(api + reports + "unread-changes");
+  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0)`, "no-notice-before-ready");
+  checkpoint("activate-change-fixture");
+  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===1)`, "notice-after-ready");
+  await visit("/home");
+  const noticeLink = `document.querySelector('section[aria-label="미확인 변경"] a')`;
+  await expect(body("확인하지 않은 기록 1건"), "home-unread-record");
+  const href = await evaluate(`${noticeLink}.getAttribute('href')`);
+  await evaluate(`${noticeLink}.click()`);
+  await expect(`location.pathname==='/reports' && ${body("공식 근거 변경")} && ${body("저장 당시 근거가 변경되어")}`, "linked-stale-report");
+  const openChange = "[...document.querySelectorAll('button')].find(b=>b.textContent.endsWith('변경 내용 확인'))";
+  await expect(`!!(${openChange})`, "change-available");
+  await evaluate(`(${openChange}).click()`);
+  await expect(`${body("저장 당시 근거 · 판본 1")} && ${body("현재 승인 근거 · 판본 2")} && ${body("확인한 변경입니다.")} && !!document.querySelector('mark')`, "safe-version-comparison-read");
+  await session(null);
+  await session(other);
+  await visit("/home");
+  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0) && !document.querySelector('section[aria-label="미확인 변경"]')`, "receipt-after-relogin");
+  await cdp("Page.navigate",{url:origin+href});
+  await expect(`location.pathname==='/reports' && !!(${openChange})`, "read-history-available");
   await session(editor); // This same session was revoked after the withdrawal.
   await visit("/reports");
   await expect(`${body("로그인 후 볼 수 있어요")} && !document.querySelector('article')`, "session-ended");

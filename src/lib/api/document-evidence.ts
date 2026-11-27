@@ -35,3 +35,17 @@ export const listFaqEligibleClaims = (documentId: string) => apiFetch<string[]>(
 export const saveFaq = (value: FaqInput, id?: string) => apiFetch<FaqEntry>(`/source-review/faq${id ? `/${encodeURIComponent(id)}` : ""}`, { method: id ? "PUT" : "POST", body: value });
 export const deleteFaq = (id: string) => apiFetch<void>(`/source-review/faq/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const unpublishFaq = (id: string) => apiFetch<void>(`/source-review/faq/${encodeURIComponent(id)}/unpublish`, { method: "POST" });
+
+export type ChangeExcerpt = {
+  title: string; officialUrl: string; version: number; statement: string; conditions: string[]; exceptions: string[];
+};
+export type ReportChange = {
+  decisionId: string; confirmedAt: string; readAt: string | null;
+  comparison: { previousVersion: number; previous: ChangeExcerpt | null; current: ChangeExcerpt };
+};
+export const unreadReportChanges = () => apiFetch<Pick<ReportSummary, "reportId" | "question">[]>(
+  `${root}/reports/unread-changes`, { cache: "no-store" });
+export const reportChanges = (reportId: string) => apiFetch<ReportChange[]>(
+  `${root}/reports/${encodeURIComponent(reportId)}/changes`, { cache: "no-store" });
+export const markReportChangeRead = (reportId: string, decisionId: string) => apiFetch<void>(
+  `${root}/reports/${encodeURIComponent(reportId)}/changes/${encodeURIComponent(decisionId)}/read`, { method: "POST" });
