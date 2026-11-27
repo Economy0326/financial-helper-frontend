@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { officialHttpsUrl } from "@/lib/financial-information/document-evidence-state.mjs";
 import { changedText } from "./changedText";
-import { markReportChangeRead, reportChanges, type ChangeExcerpt, type ReportChange } from "@/lib/api/document-evidence";
+import { markReportChangeRead, reportChanges, type ChangeExcerpt, type ReportChange, type AvailableReportChange } from "@/lib/api/document-evidence";
 import { ApiResponseError } from "@/lib/api/errors";
 
 function Excerpt({ item, other, label }: { item: ChangeExcerpt; other?: ChangeExcerpt | null; label: string }) {
@@ -18,18 +18,18 @@ function Excerpt({ item, other, label }: { item: ChangeExcerpt; other?: ChangeEx
   </section>;
 }
 
-function ViewedChange({ report, change, dismiss }: { report: string; change: ReportChange; dismiss: () => void }) {
+function ViewedChange({ report, change, dismiss }: { report: string; change: AvailableReportChange; dismiss: () => void }) {
   const [receipt, setReceipt] = useState(change.readAt ? "read" : "pending");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (change.readAt) return;
     let live = true;
-    void markReportChangeRead(report, change.decisionId).then(() => { if (live) setReceipt("read"); })
+    void markReportChangeRead(report, change.pathKey).then(() => { if (live) setReceipt("read"); })
       .catch(error => {
         if (live) setReceipt(error instanceof ApiResponseError && [401,403,404,409].includes(error.status) ? "unavailable" : "failed");
       });
     return () => { live = false; };
-  }, [report, change.decisionId, change.readAt, attempt]);
+  }, [report, change.pathKey, change.readAt, attempt]);
   if (receipt === "unavailable") return <p role="status">현재 이 변경을 확인할 수 없어요. 기록을 다시 열어 주세요.</p>;
   const { previous, previousVersion, current } = change.comparison;
   return <div className="space-y-2">
@@ -45,7 +45,7 @@ function ViewedChange({ report, change, dismiss }: { report: string; change: Rep
 
 export function ReportChanges({ report }: { report: string }) {
   const [items, setItems] = useState<ReportChange[]>([]);
-  const [opened, setOpened] = useState<ReportChange | null>(null);
+  const [opened, setOpened] = useState<AvailableReportChange | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -59,17 +59,18 @@ export function ReportChanges({ report }: { report: string }) {
     try {
       const fresh = await reportChanges(report);
       setItems(fresh);
-      const found = fresh.find(item => item.decisionId === id);
-      if (found) setOpened(found);
+      const found = fresh.find(item => item.pathKey === id);
+      if (found?.comparison) setOpened(found);
       else setError("현재 이 변경을 확인할 수 없어요.");
     } catch { setError("변경 내용을 불러올 수 없어요."); }
     finally { setBusy(false); }
   }
   return <>{error && <p role="alert">{error}</p>}{items.length > 0 && <section aria-label="공식 근거 변경" className="space-y-3">
     <h3 className="text-lg font-bold">공식 근거 변경</h3>
-    {items.map(item => <div key={item.decisionId}>{opened?.decisionId === item.decisionId
+    {items.some(item => !item.comparison) && <p>저장 이후 공식 근거의 변경 이력이 있으나, 현재 판본까지의 연결을 확인할 수 없습니다.</p>}
+    {items.filter(item => item.comparison !== null).map(item => <div key={item.pathKey}>{opened?.pathKey === item.pathKey
       ? <ViewedChange report={report} change={opened} dismiss={() => setOpened(null)} />
-      : <button disabled={busy} className="text-primary underline" onClick={() => void open(item.decisionId)}>
+      : <button disabled={busy} className="text-primary underline" onClick={() => void open(item.pathKey)}>
         {item.comparison.current.title} · 판본 {item.comparison.previousVersion} → {item.comparison.current.version} 변경 내용 확인</button>}</div>)}
   </section>}</>;
 }

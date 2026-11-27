@@ -39,9 +39,12 @@ export const unpublishFaq = (id: string) => apiFetch<void>(`/source-review/faq/$
 export type ChangeExcerpt = {
   title: string; officialUrl: string; version: number; statement: string; conditions: string[]; exceptions: string[];
 };
-export type ReportChange = {
-  decisionId: string; confirmedAt: string; readAt: string | null;
+export type AvailableReportChange = {
+  decisionId: string; pathKey: string; confirmedAt: string; readAt: string | null;
   comparison: { previousVersion: number; previous: ChangeExcerpt | null; current: ChangeExcerpt };
+};
+export type ReportChange = AvailableReportChange | {
+  decisionId: null; pathKey: null; confirmedAt: null; readAt: null; comparison: null;
 };
 export const unreadReportChanges = () => apiFetch<Pick<ReportSummary, "reportId" | "question">[]>(
   `${root}/reports/unread-changes`, { cache: "no-store" });

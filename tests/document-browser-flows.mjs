@@ -211,7 +211,28 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await expect(`${badge}.length===1`, "read-report-still-marked");
   await button("합성 변경 검토 기록");
   await expect(`location.pathname==='/reports' && !!(${openChange})`, "read-history-available");
-  await session(editor); // This same session was revoked after the withdrawal.
+  checkpoint("third-version-fixture");
+  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===1)`, "third-version-unread");
+  await visit("/home");
+  await expect(body("확인하지 않은 기록 1건"), "third-version-home");
+  await evaluate(`${noticeLink}.click()`);
+  await button("합성 변경 검토 기록");
+  await expect(`!!(${openChange}) && ${body("판본 1 → 3")}`, "origin-to-latest");
+  await evaluate(`(${openChange}).click()`);
+  await expect(`${body("저장 당시 근거 · 판본 1")} && ${body("현재 승인 근거 · 판본 3")} && ${body("확인한 변경입니다.")} &&
+    [...document.querySelectorAll('mark')].some(m=>m.textContent.includes('연장')) &&
+    [...document.querySelectorAll('mark')].some(m=>m.textContent.includes('만료'))`, "third-version-diff-read");
+  await session(null);
+  await session(other);
+  await visit("/");
+  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0 && !document.querySelector('section[aria-label="미확인 변경"]'))`, "chain-read-home");
+  await visit("/reports");
+  await expect(`${badge}.length===1`, "chain-read-keeps-badge");
+  await button("합성 변경 검토 기록");
+  await expect(`!!(${openChange}) && ${body("판본 1 → 3")}`, "chain-history-after-relogin");
+  await evaluate(`(${openChange}).click()`);
+  await expect(body("확인한 변경입니다."), "chain-read-history");
+  await session(editor);
   await visit("/reports");
   await expect(`${body("로그인 후 볼 수 있어요")} && !document.querySelector('article')`, "session-ended");
   process.stdout.write("PASS completed\n");
