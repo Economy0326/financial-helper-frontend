@@ -3,6 +3,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
+import { ClaimVersionComparison } from "@/components/source-review/ClaimVersionComparison";
 import { FaqEditor } from "@/components/source-review/FaqEditor";
 import { Toast } from "@/components/ui/Toast";
 import { ReviewField } from "@/components/source-review/ReviewField";
@@ -27,7 +28,6 @@ export default function DocumentReviewPage() {
   const [versionFilter, setVersionFilter] = useState("latest");
   const [audit, setAudit] = useState<ClaimAudit[]>([]);
   const [comparison, setComparison] = useState<VersionComparison | null>(null);
-  const [showExcluded, setShowExcluded] = useState(false);
   const [usage, setUsage] = useState("HOLD");
   const [basisUrl, setBasisUrl] = useState("");
   const [reason, setReason] = useState("");
@@ -43,11 +43,12 @@ export default function DocumentReviewPage() {
   const [notice, setNotice] = useState("");
   const [change, setChange] = useState<{ checkedAt: string | null; result: string; changeDetected: boolean } | null>(null);
   const refresh = useCallback(async () => {
+    setComparison(null);
     const found = (await documentReviewApi.documents()).find((value) => value.documentId === id);
     if (!found) throw new Error("document unavailable");
     const [reviews, audits, observation] = await Promise.all([documentReviewApi.usage(id, found.rawSha256), documentReviewApi.audit(id, found.rawSha256), documentReviewApi.changeStatus(id)]);
     const currentClaims = reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.claims(id, found.rawSha256) : [];
-    const versionComparison = reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.comparison(id, found.rawSha256) : null;
+    const versionComparison = found.documentVersion > 1 && reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.comparison(id, found.rawSha256) : null;
     setDoc(found); setHistory(reviews); setAudit(audits); setClaims(currentClaims); setChange(observation); setComparison(versionComparison);
   }, [id]);
   useEffect(() => { const message = sessionStorage.getItem("review-toast"); if (message) { sessionStorage.removeItem("review-toast"); window.setTimeout(() => setNotice(message), 0); } }, []);
@@ -92,7 +93,6 @@ export default function DocumentReviewPage() {
       { key: "rejected", label: "거절", count: canSeeClaims ? summaryClaims.filter((claim) => claimBucket(claim) === "rejected").length : null },
     ]} />
     {hasLatestClaims && <p className="text-sm">검토 현황은 최신 추출 후보를 기준으로 표시합니다.</p>}
-    {comparison && <div className="space-y-2">{(comparison.inheritedApproved > 0 || comparison.inheritedRejected > 0) && <p>승인 승계 {comparison.inheritedApproved}건, 거절 승계 {comparison.inheritedRejected}건</p>}<button type="button" className="text-sm text-primary underline" aria-expanded={showExcluded} onClick={() => setShowExcluded(value => !value)}>사용 제외 ({comparison.excludedCount})</button>{showExcluded && <div className="space-y-3">{comparison.excludedUnavailable ? <p>기존 문서의 이용조건 또는 원문 무결성을 확인할 수 없어 내용을 표시하지 않습니다.</p> : comparison.excluded.length === 0 ? <p>표시할 근거가 없습니다.</p> : comparison.excluded.map((item, index) => <article key={index} className="rounded-card border p-4"><p><strong>기존 검토:</strong> {decisionLabel(item.status)}</p><p className="whitespace-pre-wrap">{item.body}</p><p>{item.reason}</p></article>)}</div>}</div>}
     <header className="space-y-3"><h1 className="break-words text-3xl font-bold">{doc.title}</h1>
       <ReviewField label="제공 기관">{doc.platformDomain === "korea.kr" ? "금융위원회" : doc.organization}</ReviewField>
       <ReviewField label="게시 플랫폼">{doc.platformDomain === "korea.kr" ? "대한민국 정책브리핑" : doc.organization}</ReviewField>
@@ -105,6 +105,8 @@ export default function DocumentReviewPage() {
       <button disabled={busy} className={secondaryButton} onClick={() => void act(async () => { const result = await documentReviewApi.checkChange(id); if (result.result === "FAILED") throw new Error("SOURCE_CHANGE_CHECK_FAILED"); }, "확인이 완료되었습니다.", "원문 확인 중...")}>{busyAction === "원문 확인 중..." ? busyAction : "↻ 원문 변경 확인"}</button>
       <p>공식 원문과 문맥, 제3자 권리를 직접 대조해 주세요.</p>
     </header>
+    {comparison && doc.documentVersion > 1 && <ClaimVersionComparison key={doc.documentId}
+      version={doc.documentVersion} comparison={comparison} currentClaims={claims} />}
     {error && <p role="alert" className="text-red-700">{error}</p>}{notice && <Toast message={notice} onClose={() => setNotice("")} />}
     <section className="space-y-3"><h2 className="text-xl font-bold">문서 이용조건 검토</h2><div className="space-y-3 rounded-card border border-border p-5">
       <p>등록 시 확인한 범위와 서비스 활용 범위는 별도입니다.</p>

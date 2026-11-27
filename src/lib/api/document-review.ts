@@ -4,7 +4,12 @@ export type DocumentSummary = { documentId: string; organization: string; platfo
 export type UsageReview = { id: string; basisUrl: string; allowedScope: string; privacyReviewed: boolean; thirdPartyReviewed: boolean; decision: string; reviewerId: string; decidedAt: string; reason: string; previousReviewId: string | null };
 export type Claim = { candidateId: string; extractorVersion: string; body: string; start: number; end: number; context: string; contextStart: number; publishedAt: string | null; currentApplicability: string; relations: { role: string; text: string; start: number; end: number; ambiguous: boolean }[]; hold: boolean; holdReason: string; status: string };
 export type ClaimAudit = { candidateId: string; reviewerId: string; decision: string; reason: string; decidedAt: string };
-export type VersionComparison = { inheritedApproved: number; inheritedRejected: number; excludedCount: number; excludedUnavailable: boolean; excluded: { body: string; status: string; reason: string }[] };
+export type ComparisonClaim = Pick<Claim, "candidateId" | "body" | "status" | "relations">;
+export type VersionComparison = {
+  inheritedApproved: number; inheritedRejected: number; excludedCount: number; excludedUnavailable: boolean;
+  excluded: (ComparisonClaim & { reason: string })[];
+  matches: { currentCandidateId: string; previous: ComparisonClaim | null; outcome: "INHERITED_APPROVED" | "INHERITED_REJECTED" | "REVIEW_REQUIRED" }[];
+};
 export type Generation = { generationId: string; status: string; active: boolean; buildStatus: string | null };
 export type UsageDecision = { expectedRawSha256: string; documentVersion: number; basisUrl: string; scopes: string[]; privacyReviewed: boolean; thirdPartyReviewed: boolean; decision: string; reason: string; expectedPreviousReviewId: string | null };
 

@@ -80,6 +80,17 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await visit("/official-source-review/documents/" + process.env.FH_UI_REVIEW_DOCUMENT_ID);
   await expect("[...document.querySelectorAll('[aria-label=\"검토 상태 필터\"] button')].some(b=>b.textContent==='승인1')", "reviewer-claim-summary");
 
+  const panel = `document.querySelector('[aria-label="판본별 근거 비교"]')`;
+  await expect(`${panel}?.querySelector('details:not([open]) summary')?.textContent.includes('승인 1건')`, "inherited-claim-collapsed");
+  await expect(`[...${panel}.querySelectorAll('select')].length===2 && [...${panel}.querySelectorAll('select')].every(s=>s.value==='' && s.options.length===2) && !${panel}.querySelector('mark')`, "unlinked-claims-separate");
+  for (const index of [0, 1]) {
+    await evaluate(`(()=>{const s=${panel}.querySelectorAll('select')[${index}];s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  }
+  await expect(`[...${panel}.querySelectorAll('dt')].filter(e=>e.textContent==='조건 · 차이 있음').length===2 &&
+    [...${panel}.querySelectorAll('dt')].filter(e=>e.textContent==='예외 · 차이 있음').length===2 &&
+    [...${panel}.querySelectorAll('mark')].some(e=>e.textContent.includes('갱신')) &&
+    [...${panel}.querySelectorAll('mark')].some(e=>e.textContent.includes('계약'))`, "original-condition-exception-differences");
+
   await session(null);
   await visit("/faq");
   await expect(body("합성 대출 신청 안내"), "public-faq-list");
