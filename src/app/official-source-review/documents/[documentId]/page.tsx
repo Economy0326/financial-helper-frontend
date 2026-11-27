@@ -9,7 +9,7 @@ import { Toast } from "@/components/ui/Toast";
 import { ReviewField } from "@/components/source-review/ReviewField";
 import { ReviewSummaryCards, type ReviewBucket } from "@/components/source-review/ReviewSummaryCards";
 import { ApiResponseError } from "@/lib/api/errors";
-import { documentReviewApi, type ChangeObservation, type Claim, type ClaimAudit, type DocumentSummary, type UsageReview, type VersionComparison } from "@/lib/api/document-review";
+import { documentReviewApi, type ChangeObservation, type SavedChange, type Claim, type ClaimAudit, type DocumentSummary, type UsageReview, type VersionComparison } from "@/lib/api/document-review";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
 import { nearbyReviewContext } from "@/lib/source-review/reviewer-context.mjs";
 
@@ -33,6 +33,7 @@ export default function DocumentReviewPage() {
   const [claimFilter, setClaimFilter] = useState<ReviewBucket | null>(null);
   const [versionFilter, setVersionFilter] = useState("latest");
   const [audit, setAudit] = useState<ClaimAudit[]>([]);
+  const [changes, setChanges] = useState<SavedChange[]>([]);
   const [comparison, setComparison] = useState<VersionComparison | null>(null);
   const [usage, setUsage] = useState("HOLD");
   const [basisUrl, setBasisUrl] = useState("");
@@ -55,6 +56,7 @@ export default function DocumentReviewPage() {
     const [reviews, audits, observation] = await Promise.all([documentReviewApi.usage(id, found.rawSha256), documentReviewApi.audit(id, found.rawSha256), documentReviewApi.changeStatus(id)]);
     const currentClaims = reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.claims(id, found.rawSha256) : [];
     const versionComparison = found.documentVersion > 1 && reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.comparison(id, found.rawSha256) : null;
+    setChanges(versionComparison ? await documentReviewApi.changeDecisions(id, found.rawSha256) : []);
     setDoc(found); setHistory(reviews); setAudit(audits); setClaims(currentClaims); setChange(observation); setComparison(versionComparison);
   }, [id]);
   useEffect(() => { const message = sessionStorage.getItem("review-toast"); if (message) { sessionStorage.removeItem("review-toast"); window.setTimeout(() => setNotice(message), 0); } }, []);
@@ -115,6 +117,8 @@ export default function DocumentReviewPage() {
       <p>공식 원문과 문맥, 제3자 권리를 직접 대조해 주세요.</p>
     </header>
     {comparison && doc.documentVersion > 1 && <ClaimVersionComparison key={doc.documentId}
+      changes={changes} onSave={async request => { await documentReviewApi.decideChange(id, { ...request, expectedRawSha256: doc.rawSha256 }); }}
+      reload={async () => setChanges(await documentReviewApi.changeDecisions(id, doc.rawSha256))}
       version={doc.documentVersion} comparison={comparison} currentClaims={claims} />}
     {error && <p role="alert" className="text-red-700">{error}</p>}{notice && <Toast message={notice} onClose={() => setNotice("")} />}
     <section className="space-y-3"><h2 className="text-xl font-bold">문서 이용조건 검토</h2><div className="space-y-3 rounded-card border border-border p-5">

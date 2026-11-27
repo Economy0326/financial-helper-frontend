@@ -78,7 +78,7 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   if (!editor) throw new Error("reviewer fixture required");
   await session(editor);
   await visit("/official-source-review/documents/" + process.env.FH_UI_REVIEW_DOCUMENT_ID);
-  await expect("[...document.querySelectorAll('[aria-label=\"검토 상태 필터\"] button')].some(b=>b.textContent==='승인1')", "reviewer-claim-summary");
+  await expect("[...document.querySelectorAll('[aria-label=\"검토 상태 필터\"] button')].some(b=>b.textContent==='승인2')", "reviewer-claim-summary");
 
   const panel = `document.querySelector('[aria-label="판본별 근거 비교"]')`;
   await expect(`${panel}?.querySelector('details:not([open]) summary')?.textContent.includes('승인 1건')`, "inherited-claim-collapsed");
@@ -90,6 +90,16 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
     [...${panel}.querySelectorAll('dt')].filter(e=>e.textContent==='예외 · 차이 있음').length===2 &&
     [...${panel}.querySelectorAll('mark')].some(e=>e.textContent.includes('갱신')) &&
     [...${panel}.querySelectorAll('mark')].some(e=>e.textContent.includes('계약'))`, "original-condition-exception-differences");
+
+  await evaluate(`(()=>{const s=${panel}.querySelector('fieldset select');s.value='NOTIFY';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await expect(`!!${panel}.querySelector('fieldset input[type=checkbox]')`, "confirm-one-to-one");
+  await evaluate(`${panel}.querySelector('fieldset input[type=checkbox]').click()`);
+  await button("결정 저장");
+  await expect(body("저장된 결정 · 변경 안내 필요"), "review-decision-saved");
+  await visit("/official-source-review/documents/" + process.env.FH_UI_REVIEW_DOCUMENT_ID);
+  await expect(`[...${panel}?.querySelectorAll('li button') ?? []].some(b=>b.textContent.includes('변경 안내 필요'))`, "persisted-review-pair");
+  await evaluate(`${panel}.querySelector('li button').click()`);
+  await expect(body("현재 사용자 표시 자격 미충족"), "decision-without-ready");
 
   await session(null);
   await visit("/faq");

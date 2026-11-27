@@ -10,6 +10,10 @@ export type VersionComparison = {
   excluded: (ComparisonClaim & { reason: string })[];
   matches: { currentCandidateId: string; previous: ComparisonClaim | null; outcome: "INHERITED_APPROVED" | "INHERITED_REJECTED" | "REVIEW_REQUIRED" }[];
 };
+export type ChangeDecision = "NOTIFY" | "NO_NOTICE" | "HOLD";
+export type ChangePair = { previousClaimId: string; currentClaimId: string; decision: ChangeDecision };
+export type SavedChange = { entry: ChangePair & { id: string; decidedAt: string }; displayEligible: boolean };
+export type ChangeRequest = ChangePair & { expectedRawSha256: string; confirmedOneToOne: boolean; expectedDecisionId: string | null };
 export type Generation = { generationId: string; status: string; active: boolean; buildStatus: string | null };
 export type UsageDecision = { expectedRawSha256: string; documentVersion: number; basisUrl: string; scopes: string[]; privacyReviewed: boolean; thirdPartyReviewed: boolean; decision: string; reason: string; expectedPreviousReviewId: string | null };
 
@@ -39,6 +43,8 @@ export const documentReviewApi = {
   reconsider: (id: string, candidate: string, raw: string) => apiFetch<void>(`${item(id)}/${encodeURIComponent(candidate)}/reconsider`, { method: "POST", body: { expectedRawSha256: raw } }),
   withdraw: (id: string, candidate: string, raw: string, reason?: string) => apiFetch<void>(`${item(id)}/${encodeURIComponent(candidate)}/withdraw`, { method: "POST", body: { expectedRawSha256: raw, reason } }),
   audit: (id: string, raw: string) => apiFetch<ClaimAudit[]>(`${item(id)}/audit${hash(raw)}`, { cache: "no-store" }),
+  changeDecisions: (id: string, raw: string) => apiFetch<SavedChange[]>(`${item(id)}/change-decisions${hash(raw)}`, { cache: "no-store" }),
+  decideChange: (id: string, body: ChangeRequest) => apiFetch<string>(`${item(id)}/change-decisions`, { method: "POST", body }),
   comparison: (id: string, raw: string) => apiFetch<VersionComparison>(`${item(id)}/version-comparison${hash(raw)}`, { cache: "no-store" }),
   generations: (id: string, raw: string) => apiFetch<Generation[]>(`${item(id)}/generations${hash(raw)}`, { cache: "no-store" }),
 };
