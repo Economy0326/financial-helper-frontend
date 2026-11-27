@@ -28,8 +28,8 @@ export const documentReviewApi = {
   registerText: (body: { registryId: string; html: string; title: string; publishedAt: string | null; basisUrl: string; reason: string; privacyReviewed: boolean; thirdPartyReviewed: boolean; storageApproved: boolean }) =>
     apiFetch<{ documentId: string; sourceVerification: string; contentReview: string }>(`${root}/text-registration`, { method: "POST", body }),
   documents: () => apiFetch<DocumentSummary[]>(root, { cache: "no-store" }),
-  changeStatus: (id: string) => apiFetch<{ checkedAt: string | null; result: string; changeDetected: boolean }>(`${item(id)}/change-status`, { cache: "no-store" }),
-  checkChange: (id: string) => apiFetch<{ checkedAt: string | null; result: string; changeDetected: boolean }>(`${item(id)}/change-check`, { method: "POST", cache: "no-store" }),
+  changeStatus: (id: string) => apiFetch<ChangeObservation>(`${item(id)}/change-status`, { cache: "no-store" }),
+  checkChange: (id: string) => apiFetch<ChangeObservation>(`${item(id)}/change-check`, { method: "POST", cache: "no-store" }),
   usage: (id: string, raw: string) => apiFetch<UsageReview[]>(`${item(id)}/usage-review${hash(raw)}`, { cache: "no-store" }),
   decideUsage: (id: string, body: UsageDecision) => apiFetch<UsageReview>(`${item(id)}/usage-review`, { method: "POST", body }),
   claims: (id: string, raw: string) => apiFetch<Claim[]>(`${item(id)}${hash(raw)}`, { cache: "no-store" }),
@@ -41,4 +41,12 @@ export const documentReviewApi = {
   audit: (id: string, raw: string) => apiFetch<ClaimAudit[]>(`${item(id)}/audit${hash(raw)}`, { cache: "no-store" }),
   comparison: (id: string, raw: string) => apiFetch<VersionComparison>(`${item(id)}/version-comparison${hash(raw)}`, { cache: "no-store" }),
   generations: (id: string, raw: string) => apiFetch<Generation[]>(`${item(id)}/generations${hash(raw)}`, { cache: "no-store" }),
+};
+
+export type ChangeObservation = {
+  checkedAt: string | null;
+  lastSuccessAt: string | null;
+  changeDetected: boolean;
+  result: "NOT_CHECKED" | "UNCHANGED" | "CHANGED" | "FAILED" | "INCOMPARABLE";
+  reasonCode: string | null;
 };
