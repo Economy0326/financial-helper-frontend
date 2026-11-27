@@ -24,7 +24,7 @@ export const createEvidenceReport = (id: string, question: string) =>
   apiFetch<EvidenceReport>(`${root}/${encodeURIComponent(id)}/report`, { method: "POST", body: { question }, cache: "no-store" });
 export const getEvidenceReport = (id: string) =>
   apiFetch<EvidenceReport>(`${root}/reports/${encodeURIComponent(id)}`, { cache: "no-store" });
-export type ReportSummary = { reportId: string; question: string; createdAt: string };
+export type ReportSummary = { reportId: string; question: string; createdAt: string; hasEvidenceChange: boolean };
 export const listEvidenceReports = () => apiFetch<ReportSummary[]>(`${root}/reports`, { cache: "no-store" });
 export const deleteEvidenceReport = (id: string) => apiFetch<void>(`${root}/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
 export type FaqEntry = { id: string; claimId: string | null; claimIds: string[]; question: string; displayOrder: number; published: boolean; evidence: DocumentEvidence[] };

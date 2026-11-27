@@ -193,18 +193,23 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await visit("/home");
   const noticeLink = `document.querySelector('section[aria-label="미확인 변경"] a')`;
   await expect(body("확인하지 않은 기록 1건"), "home-unread-record");
-  const href = await evaluate(`${noticeLink}.getAttribute('href')`);
+  await expect(body("내 기록에서 확인해 주세요."), "home-list-link");
   await evaluate(`${noticeLink}.click()`);
+  const badge = "[...document.querySelectorAll('li span')].filter(el=>el.textContent==='근거 변경')";
+  await expect(`location.pathname==='/reports' && ${badge}.length===1 && ${badge}[0].closest('li').innerText.includes('합성 변경 검토 기록')`, "one-changed-report");
+  await button("합성 변경 검토 기록");
   await expect(`location.pathname==='/reports' && ${body("공식 근거 변경")} && ${body("저장 당시 근거가 변경되어")}`, "linked-stale-report");
   const openChange = "[...document.querySelectorAll('button')].find(b=>b.textContent.endsWith('변경 내용 확인'))";
-  await expect(`!!(${openChange})`, "change-available");
+  await expect(`!!(${openChange}) && fetch(${unreadUrl},{credentials:'include'}).then(async r=>(await r.json()).length===1)`, "detail-alone-keeps-unread");
   await evaluate(`(${openChange}).click()`);
   await expect(`${body("저장 당시 근거 · 판본 1")} && ${body("현재 승인 근거 · 판본 2")} && ${body("확인한 변경입니다.")} && !!document.querySelector('mark')`, "safe-version-comparison-read");
   await session(null);
   await session(other);
-  await visit("/home");
+  await visit("/");
   await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0) && !document.querySelector('section[aria-label="미확인 변경"]')`, "receipt-after-relogin");
-  await cdp("Page.navigate",{url:origin+href});
+  await visit("/reports");
+  await expect(`${badge}.length===1`, "read-report-still-marked");
+  await button("합성 변경 검토 기록");
   await expect(`location.pathname==='/reports' && !!(${openChange})`, "read-history-available");
   await session(editor); // This same session was revoked after the withdrawal.
   await visit("/reports");

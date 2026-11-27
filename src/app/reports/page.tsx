@@ -55,6 +55,8 @@ function Records({ id }: { id: string | null }) {
         <ReportChanges key={selected.reportId} report={selected.reportId} />
         <Link className="text-primary underline" href="/reports">기록 목록</Link>
         <p className="text-right text-sm">저장일: {date(selected.createdAt)}</p><div className="flex justify-end"><button disabled={busy} className="rounded-control border border-border px-4 py-2" onClick={() => void remove(selected.reportId)}>{busy ? "처리 중..." : "삭제하기"}</button></div>
-      </section> : error ? null : !items ? <p role="status" className="text-center">불러오는 중...</p> : items.length === 0 ? <p className="text-center">저장한 상담 기록이 아직 없어요.</p> : <ul className="space-y-3">{items.map(item => <li key={item.reportId} className="border-b border-border p-4"><button disabled={busy} className="block w-full text-left text-[1.3rem] font-bold text-foreground hover:underline focus-visible:underline" onClick={() => router.push(`/reports?report=${encodeURIComponent(item.reportId)}`)}>{item.question}</button><p className="mt-2 text-right text-sm text-foreground-muted">저장일: {date(item.createdAt)}</p></li>)}</ul>}
+      </section> : error ? null : !items ? <p role="status" className="text-center">불러오는 중...</p> : items.length === 0 ? <p className="text-center">저장한 상담 기록이 아직 없어요.</p> : <ul className="space-y-3">{items.map(item => <li key={item.reportId} className="border-b border-border p-4"><button disabled={busy} className="block w-full text-left text-[1.3rem] font-bold text-foreground hover:underline focus-visible:underline" onClick={() => router.push(`/reports?report=${encodeURIComponent(item.reportId)}`)}>{item.question}</button>
+        {item.hasEvidenceChange && <span className="mt-1 inline-block rounded-control bg-primary-subtle px-2 py-1 text-sm font-semibold text-primary">근거 변경</span>}
+        <p className="mt-2 text-right text-sm text-foreground-muted">저장일: {date(item.createdAt)}</p></li>)}</ul>}
     </>;
 }
