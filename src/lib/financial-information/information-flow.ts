@@ -1,11 +1,10 @@
 import { create } from "zustand";
-import type { EvidenceSnapshot, EvidenceExplanation } from "@/lib/api/document-evidence";
+import type { EvidenceSnapshot } from "@/lib/api/document-evidence";
 
 type Step = { question: string; condition: string; answer: string; snapshot: EvidenceSnapshot | null };
 type Flow = {
   question: string; submitted: string; stage: "input" | "clarification" | "result" | "stop";
   steps: Step[]; condition: string | null; snapshot: EvidenceSnapshot | null;
-  explanation: EvidenceExplanation | null; setExplanation: (value: EvidenceExplanation | null) => void;
   busy: boolean; error: string; requestId: number; saved: boolean; setSaved: (value: boolean) => void;
   setQuestion: (value: string) => void;
   begin: () => number;
@@ -19,12 +18,11 @@ type Flow = {
   reset: () => void;
 };
 
-const initial = { question: "", submitted: "", stage: "input" as const, steps: [] as Step[], condition: null, snapshot: null, explanation: null, busy: false, error: "", saved: false };
+const initial = { question: "", submitted: "", stage: "input" as const, steps: [] as Step[], condition: null, snapshot: null, busy: false, error: "", saved: false };
 export const useInformationFlow = create<Flow>((set, get) => ({
   ...initial, requestId: 0,
   setQuestion: question => set({ question }),
   setSaved: saved => set({ saved }),
-  setExplanation: explanation => set({ explanation }),
   begin: () => { const id = get().requestId + 1; set({ requestId: id, busy: true, error: "" }); return id; },
   finish: (id, snapshot, submitted, condition) => {
     if (get().requestId !== id) return;
@@ -45,7 +43,7 @@ export const useInformationFlow = create<Flow>((set, get) => ({
       snapshot: previous.snapshot, stage: "clarification", error: "", busy: false, requestId: get().requestId + 1 }); },
   revisit: index => { const steps = get().steps; const previous = steps[index]; if (!previous) return;
     set({ steps: steps.slice(0, index), submitted: previous.question, condition: previous.condition,
-      snapshot: previous.snapshot, stage: "clarification", explanation: null, saved: false, error: "", busy: false, requestId: get().requestId + 1 }); },
+      snapshot: previous.snapshot, stage: "clarification", saved: false, error: "", busy: false, requestId: get().requestId + 1 }); },
   stop: () => set({ stage: "stop", busy: false, requestId: get().requestId + 1 }),
   resume: () => { if (get().condition) set({ stage: "clarification", error: "" }); },
   reset: () => set({ ...initial, requestId: get().requestId + 1 }),

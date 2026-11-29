@@ -1,3 +1,4 @@
+import { UnreadReportChanges } from "@/components/financial-information/UnreadReportChanges";
 import Link from "next/link";
 import { AppHeader } from "@/components/layout/AppHeader";
 
@@ -14,6 +15,7 @@ export default function Home() {
       <h1 className="mt-8 break-keep text-3xl font-bold leading-tight sm:text-4xl">어려운 금융정보, 쉽고 정확하게 확인하세요.</h1>
       <p className="mt-5 break-keep text-lg text-foreground-muted">궁금한 금융정보를 질문하고 관련 공식 자료를 확인할 수 있어요.</p>
       <Link href="/financial-information" className="mt-8 inline-flex min-h-14 items-center justify-center rounded-control bg-primary px-8 py-3 text-lg font-bold text-primary-foreground">금융정보 질문하기</Link>
+      <UnreadReportChanges />
     </main>
     <footer className="px-5 pb-8 text-center text-foreground-muted">확인된 범위의 공식 자료를 찾아요.</footer>
   </div>;

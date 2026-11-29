@@ -9,8 +9,6 @@ export type DocumentEvidence = {
 export type ClarificationOption = { label: string; title: string; purpose: string | null };
 export type ClarificationSelection = { title: string; purpose?: string | null; excerpt?: string };
 export type EvidenceSnapshot = { snapshotId: string | null; status: string; evidence: DocumentEvidence[]; missingPurposes?: string[]; options?: ClarificationOption[] };
-export type EvidenceExplanation = { status: "AI_EXPLANATION" | "AI_SOURCE_BOUND" | "FALLBACK" | "STALE"; explanation: string | null; reason?: string | null };
-export type ExplanationQuota = { remaining: number; limit: number; resetsAt: string; available: boolean; reason?: string };
 export type EvidenceReport = {
   reportId: string; snapshotId: string; status: string; question: string | null;
   createdAt: string | null; explanation: string | null; evidence: DocumentEvidence[];
@@ -22,14 +20,11 @@ export const searchDocumentEvidence = (question: string, selection?: Clarificati
   apiFetch<EvidenceSnapshot>(root, { method: "POST", body: selection ? { question, selection } : { question }, cache: "no-store" });
 export const getEvidenceSnapshot = (id: string) =>
   apiFetch<EvidenceSnapshot>(`${root}/${encodeURIComponent(id)}`, { cache: "no-store" });
-export const explainDocumentEvidence = (id: string, requestId: string, question: string) =>
-  apiFetch<EvidenceExplanation>(`${root}/${encodeURIComponent(id)}/explanation`, { method: "POST", body: { requestId, question }, cache: "no-store" });
-export const getExplanationQuota = (snapshotId?: string) => apiFetch<ExplanationQuota>(`${root}/explanation-quota${snapshotId ? `?snapshotId=${encodeURIComponent(snapshotId)}` : ""}`, { cache: "no-store" });
 export const createEvidenceReport = (id: string, question: string) =>
   apiFetch<EvidenceReport>(`${root}/${encodeURIComponent(id)}/report`, { method: "POST", body: { question }, cache: "no-store" });
 export const getEvidenceReport = (id: string) =>
   apiFetch<EvidenceReport>(`${root}/reports/${encodeURIComponent(id)}`, { cache: "no-store" });
-export type ReportSummary = { reportId: string; question: string; createdAt: string };
+export type ReportSummary = { reportId: string; question: string; createdAt: string; hasEvidenceChange: boolean };
 export const listEvidenceReports = () => apiFetch<ReportSummary[]>(`${root}/reports`, { cache: "no-store" });
 export const deleteEvidenceReport = (id: string) => apiFetch<void>(`${root}/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
 export type FaqEntry = { id: string; claimId: string | null; claimIds: string[]; question: string; displayOrder: number; published: boolean; evidence: DocumentEvidence[] };
@@ -40,3 +35,20 @@ export const listFaqEligibleClaims = (documentId: string) => apiFetch<string[]>(
 export const saveFaq = (value: FaqInput, id?: string) => apiFetch<FaqEntry>(`/source-review/faq${id ? `/${encodeURIComponent(id)}` : ""}`, { method: id ? "PUT" : "POST", body: value });
 export const deleteFaq = (id: string) => apiFetch<void>(`/source-review/faq/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const unpublishFaq = (id: string) => apiFetch<void>(`/source-review/faq/${encodeURIComponent(id)}/unpublish`, { method: "POST" });
+
+export type ChangeExcerpt = {
+  title: string; officialUrl: string; version: number; statement: string; conditions: string[]; exceptions: string[];
+};
+export type AvailableReportChange = {
+  decisionId: string; pathKey: string; confirmedAt: string; readAt: string | null;
+  comparison: { previousVersion: number; previous: ChangeExcerpt | null; current: ChangeExcerpt };
+};
+export type ReportChange = AvailableReportChange | {
+  decisionId: null; pathKey: null; confirmedAt: null; readAt: null; comparison: null;
+};
+export const unreadReportChanges = () => apiFetch<Pick<ReportSummary, "reportId" | "question">[]>(
+  `${root}/reports/unread-changes`, { cache: "no-store" });
+export const reportChanges = (reportId: string) => apiFetch<ReportChange[]>(
+  `${root}/reports/${encodeURIComponent(reportId)}/changes`, { cache: "no-store" });
+export const markReportChangeRead = (reportId: string, decisionId: string) => apiFetch<void>(
+  `${root}/reports/${encodeURIComponent(reportId)}/changes/${encodeURIComponent(decisionId)}/read`, { method: "POST" });

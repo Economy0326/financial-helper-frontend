@@ -6,12 +6,10 @@ const result = { snapshotId: null, status: "READY_CANDIDATES", evidence: [] };
 test("old search responses cannot restore an ended flow", () => {
   store.getState().reset();
   const id = store.getState().begin();
-  store.getState().setExplanation({ status: "AI_EXPLANATION", explanation: "임시 설명" });
   store.getState().reset();
   store.getState().finish(id, result, "질문", null);
   assert.equal(store.getState().stage, "input");
   assert.equal(store.getState().snapshot, null);
-  assert.equal(store.getState().explanation, null);
 });
 test("previous selection discards later steps and ignores old responses", () => {
   store.getState().reset();
