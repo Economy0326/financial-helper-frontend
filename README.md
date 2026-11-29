@@ -183,8 +183,3 @@ Backend 연동 시 실제 접속 주소에 맞게 CORS와 OAuth 설정을 조정
 API 키, DB 비밀번호, OAuth Client Secret 등의 비밀정보는 `NEXT_PUBLIC_*` 환경변수에 저장하지 않습니다
 
 스크린샷에 사용한 합성 데이터 환경은 기본 실행만으로 자동 생성되지 않습니다
-
-## 관련 링크
-
-- [Backend Repository](https://github.com/Economy0326/financial-helper-backend)
-- [금융도우미 프로젝트 문서 (Notion)](https://app.notion.com/p/3bd25931ce3580ae8ad8f0fa3acdf41a)
