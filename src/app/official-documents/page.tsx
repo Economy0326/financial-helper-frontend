@@ -1,0 +1,54 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AppHeader } from "@/components/layout/AppHeader";
+import { OfficialDocumentCard } from "@/components/financial-information/OfficialDocumentCard";
+import { listOfficialDocuments } from "@/lib/api/public-documents";
+
+export default function OfficialDocumentsPage() {
+  const [input, setInput] = useState("");
+  const [filter, setFilter] = useState({ title: "", page: 0 });
+  const list = useQuery({
+    queryKey: ["official-documents", filter.title, filter.page],
+    queryFn: ({ signal }) => listOfficialDocuments(filter.title, filter.page, signal),
+    retry: false,
+    gcTime: 0,
+  });
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const title = input.trim();
+    if (title === filter.title && filter.page === 0) void list.refetch();
+    else setFilter({ title, page: 0 });
+  }
+
+  return <>
+    <AppHeader />
+    <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
+      <h1 className="text-3xl font-bold">공식문서</h1>
+      <p className="mt-3 text-foreground-muted">제목을 선택하면 공식기관의 원문이 새 창에서 열립니다.</p>
+      <form role="search" onSubmit={submit} className="my-7">
+        <label htmlFor="document-title" className="font-bold">문서 제목 검색</label>
+        <div className="mt-2 flex gap-2">
+          <input id="document-title" type="search" value={input} maxLength={200} onChange={event => setInput(event.target.value)}
+            className="min-w-0 flex-1 rounded-control border border-border-strong bg-surface px-3" />
+          <button className="min-h-11 rounded-control bg-primary px-5 font-bold text-white">검색</button>
+        </div>
+      </form>
+      <p role="status" className="mb-3 text-foreground-muted">
+        {list.isPending && "문서를 불러오고 있어요."}
+        {list.isSuccess && (list.data.documents.length ? `${list.data.page + 1}페이지 · 문서 ${list.data.documents.length}건` : "표시할 공식문서가 없어요.")}
+      </p>
+      {list.isError && <p role="alert" className="text-danger">문서 목록을 불러올 수 없어요. <button className="underline" onClick={() => void list.refetch()}>다시 시도</button></p>}
+      {list.isSuccess && <div className="grid gap-3">{list.data.documents.map(document =>
+        <OfficialDocumentCard key={document.id} document={document} />)}</div>}
+      {(filter.page > 0 || list.data?.hasNext) && <nav aria-label="문서 목록 페이지" className="mt-6 flex items-center justify-center gap-4">
+        <button className="min-h-11 rounded-control px-4 font-semibold disabled:opacity-50" disabled={filter.page === 0}
+          onClick={() => setFilter({ ...filter, page: filter.page - 1 })}>이전</button>
+        <span>{filter.page + 1}페이지</span>
+        <button className="min-h-11 rounded-control px-4 font-semibold disabled:opacity-50" disabled={!list.data?.hasNext}
+          onClick={() => setFilter({ ...filter, page: filter.page + 1 })}>다음</button>
+      </nav>}
+    </main>
+  </>;
+}
