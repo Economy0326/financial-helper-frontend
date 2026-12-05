@@ -1,0 +1,57 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { finishGuidance, guidanceError, readGuidance, type Choice } from "@/lib/api/guidance";
+import { useSessionQuery } from "@/lib/query/session";
+import { GuidanceQuestions } from "./GuidanceQuestions";
+import { FinancialGuide } from "./FinancialGuide";
+
+export function GuidanceSession({ id, result = false }: { id: string; result?: boolean }) {
+  const owner = useSessionQuery().data?.accountId;
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const lock = useRef(false);
+  const view = useQuery({
+    queryKey: ["guidance-view", owner, id, result],
+    queryFn: ({ signal }) => readGuidance(id, signal),
+    enabled: !!owner, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always",
+    refetchInterval: q => q.state.status === "success" &&
+      (q.state.data?.state === "INITIAL" || q.state.data?.state === "FOLLOWUP") ? 2000 : false,
+  });
+  const path = `/guidance/${encodeURIComponent(id)}`;
+  async function finish(choices: Choice[] | null) {
+    if (lock.current || !owner || view.data?.state !== "CHOOSING") return;
+    lock.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      await finishGuidance(owner, id, choices);
+      router.replace(path + "/result");
+    } catch (failure) {
+      setMessage(guidanceError(failure));
+      await view.refetch();
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  if (view.isError) return <div role="alert">{guidanceError(view.error)} <button className="underline" onClick={() => void view.refetch()}>상태 다시 확인</button></div>;
+  const data = view.data;
+  if (!data || data.state === "INITIAL" || data.state === "FOLLOWUP") return <p role="status">상담을 확인하고 있어요.</p>;
+  if (data.state === "READY" && data.guide) {
+    if (result) return view.isFetching ? <p role="status">공식 근거를 다시 확인하고 있어요.</p> : <FinancialGuide guide={data.guide} />;
+    return <section className="space-y-5"><h1 className="text-3xl font-bold">금융 안내문이 준비됐어요</h1>
+      <Link prefetch={false} className="inline-flex min-h-12 items-center rounded-control bg-primary px-5 font-bold text-white" href={path + "/result"}>결과 확인하기</Link>
+    </section>;
+  }
+  if (data.state === "CHOOSING" && data.questions.length > 0) {
+    if (result) return <Link className="text-primary underline" href={path}>추가질문 선택으로 돌아가기</Link>;
+    return <><GuidanceQuestions questions={data.questions} busy={busy} finish={finish} />
+      {busy && <p role="status" className="mt-4">상담 결과를 확인하고 있어요.</p>}
+      {message && <p role="alert" className="mt-4 text-danger">{message}</p>}</>;
+  }
+  return <p role="alert">{data.state === "EXPIRED" ? "임시 상담 결과의 조회 기간이 끝났어요." : "검증된 안내문을 제공할 수 없어요. 시작할 때 차감된 상담 횟수는 복구되지 않아요."}</p>;
+}

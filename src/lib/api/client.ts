@@ -4,7 +4,7 @@ import {
   ApiNetworkError,
   ApiResponseError,
 } from "./errors";
-import type { ApiErrorResponse } from "./types";
+import type { ApiErrorResponse, SessionResponse } from "./types";
 
 // CSRF => 쿠키 기반 요청 위조를 방지하기 위한 검증 토큰
 const CSRF_HEADER_NAME = "X-XSRF-TOKEN";
@@ -24,7 +24,7 @@ let sessionBootstrapPromise: Promise<unknown> | null = null;
 // GET /session 호출뿐 아니라 전체 CSRF 준비 과정을 중복 실행하지 않는다.
 // 여러 mutation이 함께 마운트될 때 caller마다 token을 초기화하면 한 요청이
 // 새 헤더와 다른 응답의 cookie를 짝지어 첫 클릭이 403으로 실패할 수 있다.
-let csrfPreparationPromise: Promise<string> | null = null;
+let csrfPreparationPromise: Promise<{ token: string; accountId?: string | null }> | null = null;
 
 // client-side 이동 중 이 모듈이 유지된 상태에서 OAuth logout/login이
 // account session을 변경할 수 있다. 다음 account가 첫 unsafe request를
@@ -42,6 +42,7 @@ type ApiFetchOptions = Omit<
 > & {
   body?: unknown;
   skipCsrfBootstrap?: boolean;
+  expectedAccountId?: string;
 };
 
 // HTTP 요청이 CSRF Token을 붙여야 하는 요청인지 판단
@@ -111,7 +112,7 @@ async function prepareCsrfToken() {
   // 매 unsafe request 전에 bootstrap을 완료해 cookie/header 쌍을 맞춘다.
   csrfToken = null;
   latestResponseCsrfToken = null;
-  await requestSessionBootstrap();
+  let session = await requestSessionBootstrap<SessionResponse>();
 
   // CookieCsrfTokenRepository가 double-submit 쌍을 검증한다. OAuth account
   // 전환 뒤 새 /session 응답이 새 헤더를 제공했어도 브라우저는 잠시 이전
@@ -141,7 +142,7 @@ async function prepareCsrfToken() {
     // bootstrap을 한 번 더 수행해도 안전한 GET이며, 첫 응답 뒤 account 전환
     // cookie를 반영한 브라우저를 처리한다. 여기서 unsafe request는 재시도하지 않는다.
     latestResponseCsrfToken = null;
-    await requestSessionBootstrap();
+    session = await requestSessionBootstrap<SessionResponse>();
     expectedToken = latestResponseCsrfToken ?? csrfToken;
     cookieCommitted = await waitForCookieCommit();
     cookieToken = readCsrfCookie();
@@ -155,7 +156,7 @@ async function prepareCsrfToken() {
 
   csrfToken = cookieToken;
   if (!csrfToken) {
-    await requestSessionBootstrap();
+    session = await requestSessionBootstrap<SessionResponse>();
     csrfToken = readCsrfCookie() ?? latestResponseCsrfToken;
   }
 
@@ -165,7 +166,7 @@ async function prepareCsrfToken() {
     );
   }
 
-  return csrfToken;
+  return { token: csrfToken, accountId: session.authenticated ? session.accountId : null };
 }
 
 async function ensureCsrfToken() {
@@ -200,6 +201,7 @@ export async function apiFetch<T>(
     options.method ?? "GET"
   ).toUpperCase();
 
+  const { expectedAccountId, ...fetchOptions } = options;
   const headers = new Headers(options.headers);
 
   if (
@@ -223,7 +225,10 @@ export async function apiFetch<T>(
     isUnsafeMethod(method) &&
     !options.skipCsrfBootstrap
   ) {
-    const token = await ensureCsrfToken();
+    const { token, accountId } = await ensureCsrfToken();
+    if (expectedAccountId && expectedAccountId !== accountId) {
+      throw new ApiContractError("로그인 계정이 변경되었습니다. 화면을 새로고침해 주세요.");
+    }
 
     headers.set(
       CSRF_HEADER_NAME,
@@ -235,7 +240,7 @@ export async function apiFetch<T>(
 
   try {
     response = await fetch(buildApiUrl(path), {
-      ...options,
+      ...fetchOptions,
       method,
       headers,
       // cookie 요청 가능 (CSRF, GuestSession)

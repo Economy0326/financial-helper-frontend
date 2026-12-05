@@ -1,0 +1,79 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiResponseError } from "@/lib/api/errors";
+import { guidanceError, startGuidance, usageQuery } from "@/lib/api/guidance";
+import { useSessionQuery } from "@/lib/query/session";
+
+export default function StartGuidancePage() {
+  const owner = useSessionQuery().data?.accountId;
+  return owner ? <StartForm key={owner} owner={owner} /> : null;
+}
+
+function StartForm({ owner }: { owner: string }) {
+  const router = useRouter();
+  const client = useQueryClient();
+  const usage = useQuery(usageQuery(owner));
+  const [question, setQuestion] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const storageKey = "guidance-start:" + owner;
+  const [recover, setRecover] = useState(() => {
+    try { return !!sessionStorage.getItem(storageKey); } catch { return false; }
+  });
+  const allowed = usage.isSuccess && (usage.data.canStart || (recover && usage.data.remaining === 0));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!allowed || !consent || !question.trim() || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      // Only the opaque key survives refresh. The original question stays in memory.
+      const key = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
+      sessionStorage.setItem(storageKey, key);
+      setRecover(true);
+      const view = await startGuidance(owner, key, question.trim());
+      router.replace(`/guidance/${encodeURIComponent(view.id)}`);
+      sessionStorage.removeItem(storageKey);
+    } catch (failure) {
+      if (failure instanceof ApiResponseError && [400, 429].includes(failure.status)) {
+        sessionStorage.removeItem(storageKey);
+        setRecover(false);
+      }
+      setError(guidanceError(failure));
+      lock.current = false;
+      setBusy(false);
+    } finally {
+      void client.invalidateQueries({ queryKey: ["guidance-usage", owner] });
+    }
+  }
+
+  return <form onSubmit={submit} className="space-y-5">
+    <h1 className="text-3xl font-bold">AI에게 쉽게 설명받기</h1>
+    <label className="block font-bold" htmlFor="guidance-question">어떤 금융정보가 궁금하세요?</label>
+    <textarea id="guidance-question" rows={4} maxLength={1500} required disabled={busy} value={question}
+      onChange={event => setQuestion(event.target.value)} aria-describedby="privacy" className="w-full rounded-control border border-border-strong bg-surface p-4" />
+    <p id="privacy" className="text-foreground-muted">질문과 선택한 답변이 공식문서 근거와 함께 외부 AI(OpenAI)에 전달됩니다. 이름·연락처·계좌번호는 입력하지 마세요.</p>
+    <section className="space-y-2 rounded-card bg-surface p-5">
+      {usage.isSuccess && <p className="font-bold">오늘 남은 상담 {usage.data.remaining}회</p>}
+      <p>시작하면 상담 1회가 차감됩니다. 시작 후 실패하거나 중단해도 복구되지 않아요. 추가질문에 답할 때는 더 차감되지 않아요.</p>
+      {usage.isSuccess && !usage.data.canStart && <p>{usage.data.remaining === 0
+        ? `오늘 이용량을 모두 사용했어요.${usage.data.nextAvailableAt ? " 다음 이용 가능 시각: " + new Date(usage.data.nextAvailableAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (한국 시간)" : ""}`
+        : "현재 AI 상담을 이용할 수 없어요."}</p>}
+      {usage.isError && <p role="alert">남은 횟수를 확인할 수 없어요. <button type="button" onClick={() => void usage.refetch()}>다시 확인</button></p>}
+    </section>
+    {recover && !busy && <p>앞서 시작 요청을 보냈어요. 같은 질문을 입력하고 다시 확인하면 중복 차감 없이 이어집니다.</p>}
+    <label className="flex items-start gap-3"><input type="checkbox" checked={consent} disabled={busy}
+      onChange={event => setConsent(event.target.checked)} className="mt-1 size-5" />외부 AI 이용과 상담 1회 차감에 동의합니다.</label>
+    {error && <p role="alert" className="text-danger">{error}</p>}
+    <button disabled={!allowed || !consent || !question.trim() || busy} className="min-h-12 rounded-control bg-primary px-6 font-bold text-white disabled:opacity-50">
+      {busy ? "상담 처리 중…" : recover ? "기존 시작 요청 확인" : "상담 시작하기"}
+    </button>
+  </form>;
+}
