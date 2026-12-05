@@ -112,6 +112,14 @@ input:not([type="checkbox"]):not([type="radio"]), select, summary { min-height: 
 main select { border-width: 0; border-radius: 0.5rem; background-color: var(--surface-subtle); }
 main button.border { border-color: transparent; background-color: var(--surface-subtle); }
 main { overflow-wrap: anywhere; }
+
+@media print {
+  body:has(.saved-guide-print) header, body:has(.saved-guide-print) footer { display: none; }
+  body:has(.saved-guide-print) main { max-width: none; padding: 0; }
+  .saved-guide-print tr, .saved-guide-print blockquote { break-inside: avoid; }
+  .saved-guide-print [role="region"] { overflow: visible; }
+  .saved-guide-print a[href]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
+}
 .topic-scroll { scrollbar-width: none; }
 .topic-scroll::-webkit-scrollbar { display: none; }
 

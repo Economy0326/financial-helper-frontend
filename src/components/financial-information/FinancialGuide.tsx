@@ -1,7 +1,7 @@
 import type { Guide } from "@/lib/api/guidance";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
 
-export function FinancialGuide({ guide }: { guide: Guide }) {
+export function FinancialGuide({ guide, printing = false }: { guide: Guide; printing?: boolean }) {
   return <article className="space-y-5">
     <h1 className="text-3xl font-bold">금융 안내문</h1>
     {guide.status === "INSUFFICIENT" && <p>현재 확인된 근거와 입력한 정보로는 안내하기 어려워요.</p>}
@@ -17,7 +17,7 @@ export function FinancialGuide({ guide }: { guide: Guide }) {
             <td key={k} className="border border-border p-2 align-top">{cell}</td>)}</tr>)}</tbody>
         </table>
       </div>}
-      <details><summary className="cursor-pointer py-2 font-semibold">공식 근거 {block.citations.length}개</summary>
+      <details open={printing || undefined}><summary className="cursor-pointer py-2 font-semibold">공식 근거 {block.citations.length}개</summary>
         {block.citations.map((cite,j) => {
           const href = safeOfficialLink(cite.url);
           return <div key={j} className="my-3 border-l-2 border-primary pl-3">

@@ -38,10 +38,21 @@ test("guidance writes are bound to the CSRF bootstrap account and only send serv
     assert.deepEqual(JSON.parse(calls[2].options.body), { choices });
     assert.ok(calls.slice(0,3).every(c => c.options.method === "POST" && c.options.headers.get("X-XSRF-TOKEN") === "fixture"));
     assert.ok(calls.every(c => c.options.cache === "no-store" && c.options.credentials === "include"));
+    await api.saveGuide("first","session");
+    await api.listGuides(1,new AbortController().signal);
+    await api.readSavedGuide("session");
+    await api.deleteSavedGuide("first","session");
+    assert.deepEqual(calls.slice(4).map(c => [c.path,c.options.method]), [
+      ["/api/v1/guidance/session/report","POST"], ["/api/v1/guidance/reports","GET"],
+      ["/api/v1/guidance/reports/session","GET"], ["/api/v1/guidance/reports/session","DELETE"],
+    ]);
+    assert.ok(calls.slice(4).every(c => c.options.body===undefined && c.options.cache==="no-store"));
     owner = "second";
+    await assert.rejects(api.saveGuide("first","session"), /계정이 변경/);
+    await assert.rejects(api.deleteSavedGuide("first","session"), /계정이 변경/);
     await assert.rejects(api.startGuidance("first", "key", "합성 질문"), /계정이 변경/);
     await assert.rejects(api.finishGuidance("first", "session", choices), /계정이 변경/);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 8);
   } finally {
     globalThis.fetch = original;
     delete globalThis.document;

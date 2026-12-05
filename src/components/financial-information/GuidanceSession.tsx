@@ -8,6 +8,7 @@ import { finishGuidance, guidanceError, readGuidance, type Choice } from "@/lib/
 import { useSessionQuery } from "@/lib/query/session";
 import { GuidanceQuestions } from "./GuidanceQuestions";
 import { FinancialGuide } from "./FinancialGuide";
+import { SaveGuideButton } from "./SavedGuides";
 
 export function GuidanceSession({ id, result = false }: { id: string; result?: boolean }) {
   const owner = useSessionQuery().data?.accountId;
@@ -42,7 +43,8 @@ export function GuidanceSession({ id, result = false }: { id: string; result?: b
   const data = view.data;
   if (!data || data.state === "INITIAL" || data.state === "FOLLOWUP") return <p role="status">상담을 확인하고 있어요.</p>;
   if (data.state === "READY" && data.guide) {
-    if (result) return view.isFetching ? <p role="status">공식 근거를 다시 확인하고 있어요.</p> : <FinancialGuide guide={data.guide} />;
+    if (result) return view.isFetching ? <p role="status">공식 근거를 다시 확인하고 있어요.</p> :
+      <><FinancialGuide guide={data.guide} />{owner && <SaveGuideButton owner={owner} id={id} />}</>;
     return <section className="space-y-5"><h1 className="text-3xl font-bold">금융 안내문이 준비됐어요</h1>
       <Link prefetch={false} className="inline-flex min-h-12 items-center rounded-control bg-primary px-5 font-bold text-white" href={path + "/result"}>결과 확인하기</Link>
     </section>;

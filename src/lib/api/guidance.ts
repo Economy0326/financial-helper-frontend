@@ -40,6 +40,22 @@ export function finishGuidance(accountId: string, id: string, choices: Choice[] 
     : apiFetch<Consultation>(path + "/answers", { method: "POST", expectedAccountId: accountId, cache: "no-store", body: { choices } });
 }
 
+export type ReportSummary = { id: string; question: string; savedAt: string };
+export type SavedGuide = { summary: ReportSummary; guide: Guide };
+export function saveGuide(owner: string, id: string) {
+  return apiFetch<{ id: string }>(`/guidance/${encodeURIComponent(id)}/report`, {
+    method: "POST", expectedAccountId: owner, cache: "no-store",
+  });
+}
+export function listGuides(page: number, signal: AbortSignal) {
+  return apiFetch<{ items: ReportSummary[]; hasNext: boolean }>(`/guidance/reports?page=${page}`, { cache: "no-store", signal });
+}
+export function readSavedGuide(id: string, signal?: AbortSignal) {
+  return apiFetch<SavedGuide>(`/guidance/reports/${encodeURIComponent(id)}`, { cache: "no-store", signal });
+}
+export function deleteSavedGuide(owner: string, id: string) {
+  return apiFetch<void>(`/guidance/reports/${encodeURIComponent(id)}`, { method: "DELETE", expectedAccountId: owner, cache: "no-store" });
+}
 export function guidanceError(error: unknown) {
   if (error instanceof ApiResponseError) {
     switch (error.status) {

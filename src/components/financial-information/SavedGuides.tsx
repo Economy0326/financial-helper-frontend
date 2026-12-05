@@ -1,0 +1,80 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { flushSync } from "react-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ApiResponseError } from "@/lib/api/errors";
+import { deleteSavedGuide, guidanceError, listGuides, readSavedGuide, saveGuide } from "@/lib/api/guidance";
+import { useSessionQuery } from "@/lib/query/session";
+import { FinancialGuide } from "./FinancialGuide";
+
+const button = "rounded-control border border-border-strong px-4 py-3 font-semibold disabled:opacity-50";
+const listPath = "/guidance/reports";
+const date = (value: string) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
+
+function reportError(error: unknown) {
+  if (error instanceof ApiResponseError && error.code === "REPORT_UNAVAILABLE")
+    return "현재 근거의 이용 권한이나 공개 상태를 확인할 수 없어 안내문을 제공할 수 없어요.";
+  return guidanceError(error);
+}
+
+export function SaveGuideButton({ owner, id }: { owner: string; id: string }) {
+  const save = useMutation({ mutationFn: () => saveGuide(owner, id), retry: false });
+  return <div className="space-y-2 pt-4 print:hidden">
+    {save.isSuccess ? <Link href={listPath} className="text-primary underline">저장한 안내문을 상담 기록에서 보기</Link>
+      : <button className={button} disabled={save.isPending} onClick={() => save.mutate()}>
+        {save.isPending ? "저장 중…" : "상담 기록에 저장하기"}</button>}
+    {save.isError && <p role="alert">{reportError(save.error)}</p>}
+  </div>;
+}
+
+export function SavedGuideList() {
+  const owner = useSessionQuery().data?.accountId;
+  const [page, setPage] = useState(0);
+  const list = useQuery({ queryKey: ["saved-guides",owner,page], queryFn: ({signal}) => listGuides(page,signal),
+    enabled: !!owner, retry: false, gcTime: 0, refetchOnMount: "always" });
+  return <section className="space-y-5"><h1 className="text-3xl font-bold">상담 기록</h1>
+    {list.isError ? <p role="alert">{reportError(list.error)} <button onClick={() => void list.refetch()}>다시 확인</button></p>
+      : !list.data || list.isFetching ? <p role="status">기록을 확인하고 있어요.</p>
+      : !list.data.items.length ? <p>이 페이지에 저장한 안내문이 없어요.</p>
+      : <ul className="divide-y divide-border">{list.data.items.map(item =>
+        <li key={item.id} className="py-3"><Link prefetch={false} href={listPath+"/"+encodeURIComponent(item.id)} className="block font-bold text-primary underline">{item.question}</Link>
+          <p className="text-sm">작성일 {date(item.savedAt)} (한국 시간)</p></li>)}</ul>}
+    <nav aria-label="상담 기록 페이지" className="flex gap-4">
+      {page>0 && <button className={button} onClick={() => setPage(page-1)}>이전 페이지</button>}
+      {list.data?.hasNext && <button className={button} onClick={() => setPage(page+1)}>다음 페이지</button>}
+    </nav>
+    <Link href="/reports?legacy=1" className="text-primary underline">이전 서비스의 저장 기록</Link>
+  </section>;
+}
+
+export function SavedGuideDetail({ id }: { id: string }) {
+  const owner = useSessionQuery().data?.accountId;
+  const router = useRouter();
+  const [printing, setPrinting] = useState(false);
+  const report = useQuery({ queryKey: ["saved-guide",owner,id], queryFn: ({signal}) => readSavedGuide(id,signal),
+    enabled: !!owner, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always" });
+  const remove = useMutation({ mutationFn: () => deleteSavedGuide(owner!,id), retry:false,
+    onSuccess: () => router.replace(listPath) });
+  async function print() {
+    const checked = await report.refetch();
+    if (!checked.isSuccess || !checked.data || !document.querySelector("[data-saved-report]")) return;
+    flushSync(() => setPrinting(true));
+    try { window.print(); } finally { setPrinting(false); }
+  }
+  const data=report.data;
+  return <section data-saved-report className={printing ? "saved-guide-print space-y-5" : "space-y-5 print:hidden"}>
+    {report.isError ? <p role="alert">{reportError(report.error)}</p>
+      : !data || report.isFetching ? <p role="status">안내문을 확인하고 있어요.</p>
+      : <><p className="font-bold">{data.summary.question}</p><p>작성일 {date(data.summary.savedAt)} (한국 시간)</p>
+        <FinancialGuide guide={data.guide} printing={printing} /></>}
+    <div className="flex flex-wrap items-center gap-3 print:hidden">
+      <Link href={listPath} className="text-primary underline">상담 기록 목록</Link>
+      {report.isSuccess && <button disabled={report.isFetching || remove.isPending} className={button} onClick={() => void print()}>안내문 인쇄</button>}
+      {(report.isSuccess || (report.error instanceof ApiResponseError && report.error.code==="REPORT_UNAVAILABLE")) &&
+        <button disabled={remove.isPending} className={button} onClick={() => { if (window.confirm("저장한 안내문을 삭제할까요?")) remove.mutate(); }}>안내문 삭제</button>}
+    </div>
+    {remove.isError && <p role="alert">{reportError(remove.error)}</p>}
+  </section>;
+}
