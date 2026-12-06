@@ -30,7 +30,6 @@ export type ConsultationStep =
 
 export type SessionResponse = {
   guest: boolean;
-  hasActiveConsultation: boolean;
   authenticated?: boolean;
   accountId?: string | null;
   provider?: "KAKAO" | "NAVER" | null;
