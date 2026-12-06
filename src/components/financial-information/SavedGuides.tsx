@@ -45,7 +45,6 @@ export function SavedGuideList() {
       {page>0 && <button className={button} onClick={() => setPage(page-1)}>이전 페이지</button>}
       {list.data?.hasNext && <button className={button} onClick={() => setPage(page+1)}>다음 페이지</button>}
     </nav>
-    <Link href="/reports?legacy=1" className="text-primary underline">이전 서비스의 저장 기록</Link>
   </section>;
 }
 
