@@ -13,7 +13,7 @@ type Doc = {
   id: string; revision: number; enabled: boolean; url: string; title: string | null;
   documentId: string | null; version: number | null; checkedAt: string | null; changedAt: string | null;
   reviewId: string | null; decision: string | null; scopes: string | null; basisUrl: string | null;
-  searchable: boolean; operation: string | null; error: string | null;
+  standing: boolean; reactivating: boolean; held: boolean; retryPaused: boolean; searchable: boolean; operation: string | null; error: string | null;
 };
 const errors: Record<string,string> = {
   DOCUMENT_STATE_CHANGED:"다른 작업으로 상태가 바뀌었어요. 새 상태에서 다시 확인해 주세요.",
@@ -22,6 +22,7 @@ const errors: Record<string,string> = {
   DOCUMENT_BUSY:"이미 처리 중이에요.", DOCUMENT_PROCESS_INTERRUPTED:"이전 처리가 중단되어 재처리가 필요해요.",
   DOCUMENT_PUBLICATION_FAILED:"검색 반영에 실패했어요. 로컬 검색 서비스 상태를 확인한 뒤 다시 시도해 주세요.",
   DOCUMENT_STRUCTURE_UNSUPPORTED:"본문·표·각주 관계를 안전하게 추출할 수 없어요. 공식 원문의 구조를 검토해 주세요.",
+  DOCUMENT_CHANGED_RIGHTS_REQUIRED:"원문 변경이 확인됐습니다. 새 판본의 이용 근거를 확인하고 다시 수집해 주세요.",
   DOCUMENT_COLLECTION_FAILED:"수집 또는 문서 처리에 실패했어요.",
   SOURCE_USAGE_TRANSITION_INVALID:"기존 허용 범위를 줄이거나 근거 URL을 바꾸려면 먼저 이용을 보류해 주세요.",
   SOURCE_USAGE_SCOPE_INVALID:"이용 범위와 확인 항목을 점검해 주세요.",
@@ -51,9 +52,10 @@ export default function DocumentManagementPage() {
 
 function Inventory({owner}:{owner:string}) {
   const [page,setPage]=useState(0);
+  const [inactive,setInactive]=useState(false);
   const [url,setUrl]=useState("");
-  const list=useQuery({queryKey:["managed-documents",owner,page],retry:false,gcTime:0,
-    queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page,{cache:"no-store",signal}),
+  const list=useQuery({queryKey:["managed-documents",owner,page,inactive],retry:false,gcTime:0,
+    queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page+"&inactive="+inactive,{cache:"no-store",signal}),
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
   const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,body:{url:url.trim()}}),
@@ -64,7 +66,9 @@ function Inventory({owner}:{owner:string}) {
     <label className="block font-semibold">금융위원회 보도자료 URL<input className={input} required type="url" maxLength={2000} value={url} onChange={e=>setUrl(e.target.value)}/></label>
     <button className={button} disabled={create.isPending}>등록 후보 추가</button>
     {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">등록 후보를 확인했어요.</p>}
-  </form><button className={button} onClick={()=>void list.refetch()}>목록 새로 확인</button>
+  </form><label className="block"><input type="checkbox" checked={inactive}
+    onChange={event=>{setPage(0);setInactive(event.target.checked);}}/> 비활성·재활성 검토 중인 문서만 보기</label>
+  <button className={button} onClick={()=>void list.refetch()}>목록 새로 확인</button>
   {!list.data.items.length && <p>등록 후보가 없어요.</p>}
   {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} refresh={()=>list.refetch()}/>)}
   <nav className="flex gap-4" aria-label="문서 목록 페이지">
@@ -73,6 +77,7 @@ function Inventory({owner}:{owner:string}) {
 }
 
 function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Promise<unknown>}) {
+  const [future,setFuture]=useState(false);
   const [basis,setBasis]=useState(doc.basisUrl ?? "");
   const [reason,setReason]=useState("");
   const [privacy,setPrivacy]=useState(false),[third,setThird]=useState(false),[storage,setStorage]=useState(false);
@@ -83,15 +88,19 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
   const send=(action:string,fields:object={})=>mutation.mutate({action,fields});
   const reviewed=privacy && third && storage && basis.trim().startsWith("https://") && !!reason.trim();
   const busy=mutation.isPending || !!doc.operation;
-  const rights=(decision:"ALLOWED"|"HOLD")=>send("rights",{documentId:doc.documentId,reviewId:doc.reviewId,basisUrl:basis,reason,
+  const rights=(decision:"ALLOWED"|"HOLD")=>send("rights",{documentId:doc.documentId,reviewId:doc.reviewId,basisUrl:basis,reason,futureVersions:decision==="ALLOWED" && future,
     scopes:decision==="ALLOWED"?["STORE","EXTRACT","REVIEW",...scopes]:[],privacyReviewed:privacy,thirdPartyReviewed:third,decision});
   return <section className="space-y-3 rounded-card border border-border bg-surface p-5">
     <h2 className="text-xl font-bold">{doc.title ?? "등록 후보"}</h2><p className="break-all">{doc.url}</p>
-    <p>{!doc.enabled?"비활성":doc.operation==="COLLECT"?"수집 중":doc.operation==="PUBLISH"?"검색 반영 중":doc.version?"판본 "+doc.version:"수집 전"} · {doc.searchable?"공개 검색 반영됨":"공개 검색 미반영"}</p>
-    <p>마지막 수집 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
+    <p>{!doc.enabled?"비활성":doc.reactivating?"재활성 검토 중":doc.operation==="COLLECT"?"수집 중":doc.operation==="PUBLISH"?"검색 반영 중":doc.version?"판본 "+doc.version:"수집 전"} · {doc.searchable?"공개 검색 반영됨":doc.held || doc.decision==="HOLD" || doc.decision==="REJECTED"?"검색 보류":"공개 검색 미반영"}</p>
+    <p>마지막 정상 원문 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
     <p>이용조건 {doc.decision==="ALLOWED"?"허용":doc.decision==="HOLD"?"보류":doc.decision==="REJECTED"?"불가":"미검토"}
       {doc.scopes && " · "+doc.scopes.split(",").map(s=>({...purposes,STORE:"저장",EXTRACT:"추출",REVIEW:"검토"}[s as keyof typeof purposes] ?? s)).join(", ")}</p>
+    {doc.retryPaused && <p>자동 확인이 보류됐습니다. 실패 원인과 이용 근거를 확인한 뒤 수동으로 재처리해 주세요.</p>}
     {doc.error && <p role="alert">{errors[doc.error] ?? "문서 처리 실패"} ({doc.error})</p>}
+    {!doc.enabled && <button className={button} disabled={busy} onClick={()=>send("reactivate")}>재활성 검토 시작</button>}
+    {doc.reactivating && <p>원문을 다시 확인하고 이용 범위를 승인한 뒤 공개 검색에 반영하면 활성화됩니다.</p>}
+    {doc.standing && <p>이 URL의 후속 판본에 적용할 이용 근거가 등록되어 있습니다.</p>}
     {doc.enabled && <details><summary className="cursor-pointer py-2 font-semibold">이용권 검토 및 처리</summary>
       <div className="space-y-3"><label className="block">이용 근거 URL<input className={input} type="url" value={basis} onChange={e=>setBasis(e.target.value)}/></label>
       <label className="block">확인 근거 또는 보류 사유<input className={input} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
@@ -103,6 +112,8 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
       {doc.documentId && <><fieldset><legend>추가로 허용된 이용 범위</legend>{Object.entries(purposes).map(([key,label])=>
         <label className="mr-4 inline-block" key={key}><input type="checkbox" checked={scopes.includes(key)}
           onChange={e=>setScopes(e.target.checked?[...scopes,key]:scopes.filter(s=>s!==key))}/> {label}</label>)}</fieldset>
+        <label className="block"><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>
+          이용 근거가 이 URL의 후속 텍스트 판본에도 동일하게 적용됨을 확인했습니다</label>
         <button className={button} disabled={busy || !reviewed} onClick={()=>rights("ALLOWED")}>선택한 이용 범위 승인</button>
         <button className={button} disabled={mutation.isPending || !basis || !reason.trim()} onClick={()=>{if(window.confirm("이 판본의 이용을 보류할까요?"))rights("HOLD");}}>이용권 철회·보류</button>
         <button className={button} disabled={busy || doc.decision!=="ALLOWED" || !doc.scopes?.split(",").includes("SEARCH")}

@@ -5,6 +5,7 @@ export type OfficialDocument = {
   title: string;
   organization: string;
   published: string | null;
+  lastChecked: string | null;
   url: string;
 };
 

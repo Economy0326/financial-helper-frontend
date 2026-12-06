@@ -5,7 +5,8 @@ export function OfficialDocumentCard({ document, excerpts = [] }: { document: Of
   const href = safeOfficialLink(document.url);
   return <article className="rounded-card border border-border bg-surface p-5 sm:p-6">
     <p className="mb-2 text-sm text-foreground-muted">
-      {document.organization}{document.published && <> · <time dateTime={document.published}>{document.published}</time></>}
+      {document.organization} · 게시일 {document.published ? <time dateTime={document.published}>{document.published}</time> : "미확인"}
+      {document.lastChecked && <> · 마지막 정상 원문 확인일 <time dateTime={document.lastChecked}>{document.lastChecked}</time></>}
     </p>
     <h2 className="text-lg font-bold leading-snug">
       {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">
