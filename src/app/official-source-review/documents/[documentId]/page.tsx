@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { ClaimVersionComparison } from "@/components/source-review/ClaimVersionComparison";
-import { FaqEditor } from "@/components/source-review/FaqEditor";
 import { Toast } from "@/components/ui/Toast";
 import { ReviewField } from "@/components/source-review/ReviewField";
 import { ReviewSummaryCards, type ReviewBucket } from "@/components/source-review/ReviewSummaryCards";
@@ -162,6 +161,5 @@ export default function DocumentReviewPage() {
         {audit.some((entry) => entry.candidateId === claim.candidateId) && <details><summary className="font-semibold">검토 이력</summary>{audit.filter((entry) => entry.candidateId === claim.candidateId).sort((a, b) => Date.parse(a.decidedAt) - Date.parse(b.decidedAt)).map((entry, i) => <div className="mt-2" key={`${entry.decidedAt}-${i}`}><ReviewField label="결정">{entry.reason === "REJECTION_RECONSIDERED" ? "다시 검토" : decisionLabel(entry.decision)}</ReviewField><ReviewField label="일시">{reviewTime(entry.decidedAt)}</ReviewField>{entry.reason && entry.reason !== "REJECTION_RECONSIDERED" && <ReviewField label="사유">{entry.reason.replace(/^APPROVAL_WITHDRAWN:\s*/, "")}</ReviewField>}</div>)}</details>}
       </article>)}
     </section>
-    <FaqEditor documentId={id} claims={claims} officialUrl={link ?? ""} title={doc.title} publishedAt={doc.publishedAt} />
   </main></div>;
 }

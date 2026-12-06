@@ -103,11 +103,14 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await evaluate(`${panel}.querySelector('li button').click()`);
   await expect(body("현재 사용자 표시 자격 미충족"), "decision-without-ready");
 
-  await session(null);
-  await visit("/faq");
-  await expect(body("합성 대출 신청 안내"), "public-faq-list");
-  await evaluate("document.querySelector('a[href^=\"/faq/\"]').click()");
-  await expect(`${body("확인된 근거")} && ${body("공식 채널")}`, "public-faq-detail");
+  for (const viewer of [account, null]) {
+    await session(viewer);
+    await visit("/faq");
+    await expect(body("로그인 없이 공식 금융정보를 찾을 수 있나요?"), "public-faq-list");
+    await evaluate("document.querySelector('a[href=\"/faq/official-search\"]').click()");
+    await expect(body("검색에는 AI 상담 횟수가 쓰이지 않아요."), "public-faq-detail");
+    await expect("!performance.getEntriesByType('resource').some(r => new URL(r.name).pathname === '/api/v1/faq')", "no-claim-faq-request");
+  }
   await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await search(question);
   await expect(`${status("READY_CANDIDATES")} && ${body("확인된 근거")} && !${body("AI 쉬운 설명")} && !${body("남은 횟수:")}`, "guest-evidence");
