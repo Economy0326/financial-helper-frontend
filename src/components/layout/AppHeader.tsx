@@ -16,7 +16,7 @@ export function AppHeader({ rightSlot, logoOnly = false, confirmLeave = false }:
   const router = useRouter();
   const reviewer = useQuery({
     queryKey: ["reviewer-access", session.data?.accountId],
-    queryFn: () => apiFetch<unknown[]>("/source-review/document-claims", { cache: "no-store" }),
+    queryFn: () => apiFetch<boolean>("/source-review/managed-documents/access", { cache: "no-store" }),
     enabled: !logoOnly && session.data?.authenticated === true,
     retry: false,
   });
@@ -38,7 +38,7 @@ export function AppHeader({ rightSlot, logoOnly = false, confirmLeave = false }:
         <Link className="inline-flex min-h-11 items-center px-1" href="/faq">자주 묻는 질문</Link>
         <Link className="inline-flex min-h-11 items-center px-1" href="/official-documents">공식문서</Link>
         {session.data?.authenticated && <Link className="inline-flex min-h-11 items-center px-1" href="/reports">상담 기록</Link>}
-        {session.data?.authenticated && reviewer.isSuccess && <Link className="inline-flex min-h-11 items-center px-1" href="/official-source-review/documents">문서 관리</Link>}
+        {session.data?.authenticated && reviewer.data === true && <Link className="inline-flex min-h-11 items-center px-1" href="/document-management">문서 관리</Link>}
         {session.data?.authenticated ? <button type="button" disabled={pending} onClick={() => void handleLogout()}>{pending ? "로그아웃 중" : "로그아웃"}</button>
           : <Link className="inline-flex min-h-11 items-center px-1" href="/auth/login">로그인</Link>}
         {rightSlot}
