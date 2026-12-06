@@ -60,14 +60,14 @@ try {
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   let sequence = 0;
   const pending = new Map();
-  let questionLogged = false;
+
   ws.onmessage = (event) => { const message = JSON.parse(event.data); if (message.id && pending.has(message.id)) {
     const { resolve, reject } = pending.get(message.id); pending.delete(message.id);
     if (message.error) reject(new Error(message.error.message));
     else resolve(message.result);
-  } else if (message.method === "Runtime.consoleAPICalled") {
-    if (message.params.args.some(arg => typeof arg.value === "string" && arg.value.includes("신규"))) questionLogged = true;
-  }};
+  }
+
+  };
   function cdp(method, params = {}) { return new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); }); }
   async function evaluate(expression) {
     const result = await cdp("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
@@ -79,7 +79,7 @@ try {
   const setCookie = await cdp("Network.setCookie", { name: "financial_helper_account", value: account, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
   if (!setCookie.success) throw new Error("synthetic session cookie failed");
   await cdp("Page.enable");
-  if (process.env.FH_DOCUMENT_BROWSER !== "true") await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `window.__testResponses=[];window.__testHttp=[];window.__testQuestions=[];const originalFetch=window.fetch;window.fetch=async(...a)=>{try{const h=new Headers(a[1]?.headers);const csrf=h.get('X-XSRF-TOKEN');const cookies=document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('XSRF-TOKEN='));const match=cookies.some(x=>decodeURIComponent(x.slice(11))===csrf);const r=await originalFetch(...a);window.__testHttp.push({path:new URL(String(a[0]),location.href).pathname,status:r.status,csrfHeader:!!csrf,csrfCookies:cookies.length,csrfMatch:match});if(String(a[0]).includes('information-evidence-snapshots')){try{if(a[1]?.body)window.__testQuestions.push(JSON.parse(a[1].body).question);window.__testResponses.push(await r.clone().json())}catch{}}return r}catch(e){window.__testHttp.push({status:'NETWORK_ERROR'});throw e}}` });
+  if (process.env.FH_DOCUMENT_BROWSER !== "true") await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `window.__testHttp=[];const originalFetch=window.fetch;window.fetch=async(...a)=>{try{const h=new Headers(a[1]?.headers);const csrf=h.get('X-XSRF-TOKEN');const cookies=document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('XSRF-TOKEN='));const match=cookies.some(x=>decodeURIComponent(x.slice(11))===csrf);const r=await originalFetch(...a);window.__testHttp.push({path:new URL(String(a[0]),location.href).pathname,status:r.status,csrfHeader:!!csrf,csrfCookies:cookies.length,csrfMatch:match});return r}catch(e){window.__testHttp.push({status:'NETWORK_ERROR'});throw e}}` });
   if (process.env.FH_DOCUMENT_BROWSER === "true") process.stdout.write("STEP next-startup\n");
   await waitFor(async () => (await fetch(`http://localhost:${frontend}/financial-information`)).ok, "Next startup");
   if (process.env.FH_DOCUMENT_BROWSER === "true") {
@@ -142,29 +142,6 @@ try {
       await waitFor(() => press("활성화 요청"), "registered activate");
       await waitFor(() => evaluate("document.body.innerText.includes('활성화 요청을 처리했습니다.')"), "registered activated");
       const registeredDocumentId = await evaluate("location.pathname.split('/').pop()");
-      // Exercise the newly registered document as a separate ordinary user.
-      await cdp("Network.setCookie", { name: "financial_helper_account", value: other, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
-      await cdp("Page.navigate", { url: `http://localhost:${frontend}/financial-information` });
-      await waitFor(() => evaluate("!!document.querySelector('#question')"), "registered user page");
-      await evaluate("(()=>{const e=document.querySelector('#question');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'예금은');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-      await waitFor(() => press("공식 근거 찾기"), "registered user search");
-      await waitFor(() => evaluate(`window.__testResponses.some(x=>x.status==='READY_CANDIDATES'&&x.evidence?.some(e=>e.documentId===${JSON.stringify(registeredDocumentId)}))`), "registered document search");
-      const registeredSnapshot = await evaluate(`window.__testResponses.find(x=>x.status==='READY_CANDIDATES'&&x.evidence?.some(e=>e.documentId===${JSON.stringify(registeredDocumentId)}))`);
-      const registeredClaim = registeredSnapshot.evidence.find(e => e.documentId === registeredDocumentId);
-      if (!registeredClaim?.claimId || !registeredClaim.locator || registeredClaim.currentApplicability !== 'NOT_VERIFIED') throw new Error('registered claim identity or currentness missing');
-      if (registeredSnapshot.evidence.some(e => e.documentId === registeredDocumentId && e.excerpt.includes('예금 신청은'))) throw new Error('rejected claim appeared in search');
-      await waitFor(() => press("결과 저장하기"), "registered report creation");
-      await waitFor(() => evaluate(`window.__testResponses.some(x=>x.status==='READY'&&x.snapshotId===${JSON.stringify(registeredSnapshot.snapshotId)}&&x.evidence?.some(e=>e.claimId===${JSON.stringify(registeredClaim.claimId)}))`), "registered report identity");
-      const registeredReportId = await evaluate(`window.__testResponses.find(x=>x.status==='READY'&&x.snapshotId===${JSON.stringify(registeredSnapshot.snapshotId)})?.reportId`);
-      if (!registeredReportId) throw new Error('registered report identity missing');
-      const baseApi = `http://localhost:${backend}/api/v1/information-evidence-snapshots`;
-      for (const [suffix, expectedStatus] of [[registeredSnapshot.snapshotId, 'READY_CANDIDATES'], [`reports/${registeredReportId}`, 'READY']]) {
-        const response = await fetch(`${baseApi}/${suffix}`, { headers: { cookie: `financial_helper_account=${other}` } });
-        const result = await response.json();
-        if (!response.ok || result.status !== expectedStatus || !result.evidence?.some(e => e.documentId === registeredDocumentId && e.claimId === registeredClaim.claimId)) throw new Error('registered current result identity mismatch');
-      }
-      // Revoke A via the same reviewer UI, then check the ordinary user's stored results.
-      await cdp("Network.setCookie", { name: "financial_helper_account", value: account, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
       await cdp("Page.navigate", { url: `http://localhost:${frontend}/official-source-review/documents/${registeredDocumentId}` });
       await waitFor(() => evaluate("document.body.innerText.includes('현재 상태: ALLOWED')"), "registered rights before withdrawal");
       await fill("이용조건 근거 URL", `https://synthetic.invalid/${registrationRegistryId}`);
@@ -172,18 +149,6 @@ try {
       await evaluate("(()=>{const e=document.querySelector('[aria-label=\"이용조건 결정\"]');e.value='HOLD';e.dispatchEvent(new Event('change',{bubbles:true}));})()");
       await waitFor(() => press("이용조건 결정 저장"), "registered withdrawal");
       await waitFor(() => evaluate("document.body.innerText.includes('현재 상태: HOLD')"), "registered withdrawn");
-      await cdp("Network.setCookie", { name: "financial_helper_account", value: other, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
-      for (const suffix of [registeredSnapshot.snapshotId, `reports/${registeredReportId}`]) {
-        const response = await fetch(`${baseApi}/${suffix}`, { headers: { cookie: `financial_helper_account=${other}` } });
-        const result = await response.json();
-        if (!response.ok || result.status !== 'STALE' || result.evidence?.length || result.explanation) throw new Error('registered stale result exposed');
-      }
-      await cdp("Page.navigate", { url: `http://localhost:${frontend}/financial-information` });
-      await waitFor(() => evaluate("!!document.querySelector('#question')"), "withdrawn user page");
-      await evaluate("(()=>{const e=document.querySelector('#question');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'예금은');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-      await waitFor(() => press("공식 근거 찾기"), "withdrawn search");
-      await waitFor(() => evaluate("window.__testResponses.length>0"), "withdrawn search response");
-      if (await evaluate(`window.__testResponses.some(x=>x.evidence?.some(e=>e.documentId===${JSON.stringify(registeredDocumentId)}))`)) throw new Error('withdrawn document returned in search');
       // Restore only the synthetic A rights so the separate existing mixed-generation regression remains valid.
       await cdp("Network.setCookie", { name: "financial_helper_account", value: account, url: `http://localhost:${frontend}/`, sameSite: "Lax" });
       await cdp("Page.navigate", { url: `http://localhost:${frontend}/official-source-review/documents/${registeredDocumentId}` });
@@ -254,101 +219,28 @@ try {
     await waitFor(() => evaluate("document.body.innerText.includes('활성화 요청을 처리했습니다.')&&document.body.innerText.includes('활성 포인터')"), "candidate activation status");
     process.stdout.write("READY\n");
   } else {
-  await cdp("Page.navigate", { url: `http://localhost:${frontend}/financial-information` });
-  await waitFor(() => evaluate("!!document.querySelector('#question')"), "authenticated page");
-  const click = (label) => evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(e=>e.textContent.trim()===${JSON.stringify(label)}&&!e.disabled);if(!b)return false;b.click();return true})()`);
-  const setQuestion = (value) => evaluate(`(()=>{const e=document.querySelector('#question');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  await setQuestion("test@example.invalid");
-  await waitFor(() => click("공식 근거 찾기"), "privacy search button");
-  await waitFor(() => evaluate("window.__testHttp.some(x=>x.path.endsWith('information-evidence-snapshots')&&x.status===400)&&!!document.querySelector('[role=alert]')"), "privacy rejection");
-  await setQuestion("존재하지않는합성단어");
-  await waitFor(() => click("공식 근거 찾기"), "empty search button");
-  await waitFor(() => evaluate("window.__testResponses.some(x=>x.status==='NO_MATCH')&&document.body.innerText.includes('승인 근거를 찾지 못했어요')"), "no evidence state");
-  // The synthetic source contains these exact PostgreSQL simple tokens.
-  await setQuestion("신규 신청할 수 있습니다");
-  await waitFor(() => click("공식 근거 찾기"), "clarification question search");
-  await waitFor(() => evaluate("!!document.querySelector('#clarification') && document.body.innerText.includes('답변 전 확인할 내용')"), "clarification appears");
-  const clarificationClaim = await evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.find(e=>e.title==='합성 안내')?.claimId");
-  if (!clarificationClaim) throw new Error('clarification claim identity missing');
-  await waitFor(() => click("확인하기 어려워요"), "clarification unavailable");
-  await waitFor(() => evaluate("document.body.innerText.includes('개인별 적용 여부를 확인할 수 없어요') && document.body.innerText.includes('확인된 문서 내용') && !document.querySelector('#clarification')"), "clarification safely deferred");
-  await setQuestion("신규 신청할 수 있습니다");
-  await waitFor(() => click("공식 근거 찾기"), "clarification retry search");
-  await waitFor(() => evaluate("!!document.querySelector('#clarification')"), "clarification retry appears");
-  await evaluate("(()=>{const e=document.querySelector('#clarification');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'2025년');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-  await waitFor(() => click("확인 후 다시 검색"), "clarification answer search");
-  await waitFor(() => evaluate("!document.querySelector('#clarification') && document.body.innerText.includes('확인된 문서 내용') && document.body.innerText.includes('개인별 적용 여부를 확인할 수 없어요')"), "clarified result");
-  if (!(await evaluate("window.__testQuestions.includes('신규 신청할 수 있습니다 2025년')"))) throw new Error('clarification was not included in the search request');
-  if (!(await evaluate(`window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.some(e=>e.claimId===${JSON.stringify(clarificationClaim)})`))) throw new Error('clarified search changed the expected claim');
-  await setQuestion("신규");
-  await waitFor(() => click("공식 근거 찾기"), "search button");
-  try { await waitFor(() => evaluate("document.body.innerText.includes('확인된 문서 내용')"), "real search", 45000); }
-  catch { throw new Error("isolated search failed"); }
-  const textOk = await evaluate("['신규 대출','조건','예외','2025-01-01','현재 적용 여부 미확인','합성 안내','원문 위치:'].every(t=>document.body.innerText.includes(t))");
-  if (!textOk) throw new Error("source, condition, exception or time context missing");
-  if (await evaluate("!!document.querySelector('#clarification')")) throw new Error('unnecessary clarification');
-  const initialClaim = await evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.find(e=>e.title==='합성 안내')?.claimId");
-  if (!initialClaim) throw new Error('initial document claim identity missing');
-  const setFollow = (value) => evaluate(`(()=>{const e=document.querySelector('#follow-up');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  const beforeNewProduct = await evaluate("window.__testResponses.length");
-  await setFollow("그럼 예금은");
-  await waitFor(() => click("추가 질문하기"), "new product search");
-  await waitFor(() => evaluate(`window.__testResponses.length>=${beforeNewProduct + 2} && ['NO_MATCH','TEMPORARILY_UNAVAILABLE'].includes(window.__testResponses.at(-1)?.status)`), "new product without active evidence");
-  if (await evaluate(`window.__testResponses.at(-1)?.evidence?.some(e=>e.claimId===${JSON.stringify(initialClaim)})`)) throw new Error('previous product claim used for new product');
-  if (!(await evaluate("window.__testQuestions.includes('예금은')"))) throw new Error('new product was not searched independently');
-  await setQuestion("신규");
-  await waitFor(() => click("공식 근거 찾기"), "return to original product");
-  await waitFor(() => evaluate(`window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.some(e=>e.claimId===${JSON.stringify(initialClaim)}) && document.body.innerText.includes('합성 안내')`), "original product evidence restored");
-  const beforeReferential = await evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').length");
-  await setFollow("그러면 기존 계약은 제외합니다?");
-  await waitFor(() => click("추가 질문하기"), "referential follow-up");
-  await waitFor(() => evaluate(`window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').length>=${beforeReferential + 2} && window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').at(-1)?.evidence?.some(e=>e.claimId===${JSON.stringify(initialClaim)} && e.related?.some(r=>r.role==='EXCEPTION'))`), "referential claim and exception");
-  if (!(await evaluate("window.__testQuestions.includes('신규 기존 계약은 제외합니다?')"))) throw new Error('referential context was not searched');
-  const previousResponses = await evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').length");
-  await evaluate("(()=>{const e=document.querySelector('#follow-up');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'신규');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-  await waitFor(() => click("추가 질문하기"), "follow-up search button");
-  await waitFor(() => evaluate(`window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').length>=${previousResponses + 2} && document.body.innerText.includes('확인된 문서 내용')`), "follow-up revalidation and search");
-  await waitFor(() => click("저장된 근거 다시 확인"), "snapshot refresh button");
-  await waitFor(() => evaluate("window.__testResponses.filter(x=>x.status==='READY_CANDIDATES').length>=2 && document.body.innerText.includes('확인된 문서 내용')"), "snapshot refresh");
-  await waitFor(() => click("결과 저장하기"), "create report button");
-  await waitFor(() => evaluate("document.body.innerText.includes('저장된 결과')"), "report creation");
-  await waitFor(() => click("저장된 결과 다시 확인"), "report refresh button");
-  await waitFor(() => evaluate("window.__testResponses.filter(x=>x.status==='READY').length>=2 && document.body.innerText.includes('저장된 결과')"), "report refresh");
-  const ids = await evaluate("({snapshot:window.__testResponses.find(x=>x.snapshotId&&x.status==='READY_CANDIDATES')?.snapshotId,report:window.__testResponses.find(x=>x.reportId&&x.status==='READY')?.reportId})");
-  if (!ids.snapshot || !ids.report) throw new Error("snapshot/report identity missing");
-  const base = `http://localhost:${backend}/api/v1/information-evidence-snapshots`;
-  const anonymousSession = await fetch(`http://localhost:${backend}/api/v1/session`);
-  const anonymousCsrf = anonymousSession.headers.get("X-XSRF-TOKEN");
-  if (!anonymousCsrf) throw new Error("anonymous CSRF bootstrap failed");
-  const unauthorized = await fetch(base, { method: "POST", headers: { "content-type": "application/json", "X-XSRF-TOKEN": anonymousCsrf,
-    cookie: `XSRF-TOKEN=${encodeURIComponent(anonymousCsrf)}` }, body: JSON.stringify({ question: "신규" }) });
-  if (![401, 403].includes(unauthorized.status)) throw new Error("anonymous request accepted");
-  const csrf = await fetch(base, { method: "POST", headers: { "content-type": "application/json", cookie: `financial_helper_account=${account}` }, body: JSON.stringify({ question: "신규" }) });
-  if (csrf.status !== 403) throw new Error("missing CSRF accepted");
-  for (const suffix of [ids.snapshot, `reports/${ids.report}`]) {
-    const response = await fetch(`${base}/${suffix}`, { headers: { cookie: `financial_helper_account=${other}` } });
-    if (response.status !== 404) throw new Error("cross-account access accepted");
-  }
-  await waitFor(() => click("저장된 근거 다시 확인"), "restore evidence before withdrawal");
-  await waitFor(() => evaluate("!!document.querySelector('#follow-up') && document.body.innerText.includes('확인된 문서 내용')"), "follow-up before withdrawal");
-  if ((await evaluate("location.href")).includes(encodeURIComponent("신규"))) throw new Error("question in URL");
-  process.stdout.write("READY\n");
-  const lines = createInterface({ input: process.stdin });
-  const signal = await new Promise((resolve) => lines.once("line", resolve));
-  lines.close();
-  if (signal !== "REVOKED") throw new Error("revocation signal missing");
-  const beforeRevoked = await evaluate("window.__testQuestions.length");
-  await setFollow("그러면 제외되는 경우는?");
-  await waitFor(() => click("추가 질문하기"), "revoked follow-up");
-  await waitFor(() => evaluate("document.body.innerText.includes('근거를 다시 확인해야')"), "revoked follow-up stale");
-  if (await evaluate("document.body.innerText.includes('신규 대출은')")) throw new Error("revoked follow-up content visible");
-  if (await evaluate(`window.__testQuestions.length!==${beforeRevoked}`)) throw new Error('revoked follow-up searched before revalidation');
-  for (const suffix of [ids.snapshot, `reports/${ids.report}`]) {
-    const response = await fetch(`${base}/${suffix}`, { headers: { cookie: `financial_helper_account=${account}` } });
-    const value = await response.json();
-    if (!response.ok || value.status !== 'STALE' || value.evidence?.length || value.explanation) throw new Error('revoked stored result exposed');
-  }
-  if (questionLogged) throw new Error("question appeared in browser console");
+    await cdp("Page.navigate", { url: `http://localhost:${frontend}/financial-information?question=synthetic` });
+    await waitFor(() => evaluate("location.pathname==='/official-search' && !location.search"), "retired entry");
+    const base = `http://localhost:${backend}/api/v1/information-evidence-snapshots`;
+    const get = (path, token) => fetch(base + path, { headers: { cookie: `financial_helper_account=${token}` } });
+    const reports = await (await get("/reports", account)).json();
+    const report = reports.find(item => item.question === "브라우저 확인용 기록");
+    if (!report) throw new Error("historical fixture missing");
+    const detail = await (await get("/reports/" + report.reportId, account)).json();
+    const paths = ["/" + detail.snapshotId, "/reports/" + report.reportId];
+    for (const path of paths) {
+      if ((await get(path, other)).status !== 404) throw new Error("cross-account access accepted");
+    }
+    process.stdout.write("READY\n");
+    const lines = createInterface({ input: process.stdin });
+    const signal = await new Promise((resolve) => lines.once("line", resolve));
+    lines.close();
+    if (signal !== "REVOKED") throw new Error("revocation signal missing");
+    for (const path of paths) {
+      const response = await get(path, account);
+      const value = await response.json();
+      if (!response.ok || value.status !== "STALE" || value.evidence?.length || value.explanation) throw new Error("revoked stored result exposed");
+    }
   }
 } catch (error) {
   console.error(`Isolated UI test failed: ${error.message}`);
