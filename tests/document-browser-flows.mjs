@@ -110,49 +110,14 @@ export async function documentBrowser({ cdp, evaluate, waitFor, frontend, backen
   await visit("/reports?legacy=1");
   await button(comparison);
   await expect(`${body("일부 근거가 변경되어")} && ${body("지정된 금융기관")} && !${body("공식 채널")}`, "stored-report-partial");
-  await session(other);
+  await expect(`!document.querySelector('section[aria-label="공식 근거 변경"]') &&
+    !performance.getEntriesByType('resource').some(r => new URL(r.name).pathname.includes('/changes'))`, "historical-detail-without-change-requests");
   await visit("/home");
-  const unreadUrl = JSON.stringify(api + reports + "unread-changes");
-  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0)`, "no-notice-before-ready");
-  checkpoint("activate-change-fixture");
-  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===1)`, "notice-after-ready");
-  await visit("/reports?legacy=1");
-  const badge = "[...document.querySelectorAll('li span')].filter(el=>el.textContent==='근거 변경')";
-  await expect(`location.pathname==='/reports' && ${badge}.length===1 && ${badge}[0].closest('li').innerText.includes('합성 변경 검토 기록')`, "one-changed-report");
-  await button("합성 변경 검토 기록");
-  await expect(`location.pathname==='/reports' && ${body("공식 근거 변경")} && ${body("저장 당시 근거가 변경되어")}`, "linked-stale-report");
-  const openChange = "[...document.querySelectorAll('button')].find(b=>b.textContent.endsWith('변경 내용 확인'))";
-  await expect(`!!(${openChange}) && fetch(${unreadUrl},{credentials:'include'}).then(async r=>(await r.json()).length===1)`, "detail-alone-keeps-unread");
-  await evaluate(`(${openChange}).click()`);
-  await expect(`${body("저장 당시 근거 · 판본 1")} && ${body("현재 승인 근거 · 판본 2")} && ${body("확인한 변경입니다.")} && !!document.querySelector('mark')`, "safe-version-comparison-read");
-  await session(null);
-  await session(other);
-  await visit("/");
-  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0) && !document.querySelector('section[aria-label="미확인 변경"]')`, "receipt-after-relogin");
-  await visit("/reports?legacy=1");
-  await expect(`${badge}.length===1`, "read-report-still-marked");
-  await button("합성 변경 검토 기록");
-  await expect(`location.pathname==='/reports' && !!(${openChange})`, "read-history-available");
-  checkpoint("third-version-fixture");
-  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===1)`, "third-version-unread");
-  await visit("/reports?legacy=1");
-  await button("합성 변경 검토 기록");
-  await expect(`!!(${openChange}) && ${body("판본 1 → 3")}`, "origin-to-latest");
-  await evaluate(`(${openChange}).click()`);
-  await expect(`${body("저장 당시 근거 · 판본 1")} && ${body("현재 승인 근거 · 판본 3")} && ${body("확인한 변경입니다.")} &&
-    [...document.querySelectorAll('mark')].some(m=>m.textContent.includes('연장')) &&
-    [...document.querySelectorAll('mark')].some(m=>m.textContent.includes('만료'))`, "third-version-diff-read");
-  await session(null);
-  await session(other);
-  await visit("/");
-  await expect(`fetch(${unreadUrl},{credentials:'include'}).then(async r=>r.ok && (await r.json()).length===0 && !document.querySelector('section[aria-label="미확인 변경"]'))`, "chain-read-home");
-  await visit("/reports?legacy=1");
-  await expect(`${badge}.length===1`, "chain-read-keeps-badge");
-  await button("합성 변경 검토 기록");
-  await expect(`!!(${openChange}) && ${body("판본 1 → 3")}`, "chain-history-after-relogin");
-  await evaluate(`(${openChange}).click()`);
-  await expect(body("확인한 변경입니다."), "chain-read-history");
+  await expect(`!document.querySelector('section[aria-label="미확인 변경"]') &&
+    !performance.getEntriesByType('resource').some(r => new URL(r.name).pathname.endsWith('/unread-changes'))`, "home-without-receipts");
   await session(editor);
+  checkpoint("end-session-fixture");
+  await expect(`fetch(${JSON.stringify(api + reports.slice(0,-1))},{credentials:'include'}).then(r=>r.status===403)`, "editor-session-revoked");
   await visit("/reports?legacy=1");
   await expect(`${body("로그인 후 볼 수 있어요")} && !document.querySelector('article')`, "session-ended");
   process.stdout.write("PASS completed\n");

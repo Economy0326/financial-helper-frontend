@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ReportChanges } from "@/components/financial-information/ReportChanges";
 import { Suspense, useEffect, useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { EvidenceList } from "@/components/financial-information/DocumentEvidenceList";
@@ -52,11 +51,9 @@ function Records({ id }: { id: string | null }) {
       {error && <p role="alert" className="text-center text-danger">{error}</p>}
       {selected ? <section className="space-y-4">{selected.question?.trim() !== "상담 기록" && <h2 className="text-center text-xl font-bold">{selected.question}</h2>}
         {selected.status === "STALE" ? <p className="text-center">저장 당시 근거가 변경되어 현재 정보를 표시할 수 없어요. 다시 검색해 주세요.</p> : <>{selected.status === "PARTIAL" && <p className="text-center">일부 근거가 변경되어 현재 확인 가능한 내용만 표시해요.</p>}<EvidenceList evidence={selected.evidence} metadataAlignment="left" /></>}
-        <ReportChanges key={selected.reportId} report={selected.reportId} />
         <Link className="text-primary underline" href="/reports?legacy=1">기록 목록</Link>
         <p className="text-right text-sm">저장일: {date(selected.createdAt)}</p><div className="flex justify-end"><button disabled={busy} className="rounded-control border border-border px-4 py-2" onClick={() => void remove(selected.reportId)}>{busy ? "처리 중..." : "삭제하기"}</button></div>
       </section> : error ? null : !items ? <p role="status" className="text-center">불러오는 중...</p> : items.length === 0 ? <p className="text-center">저장한 상담 기록이 아직 없어요.</p> : <ul className="space-y-3">{items.map(item => <li key={item.reportId} className="border-b border-border p-4"><button disabled={busy} className="block w-full text-left text-[1.3rem] font-bold text-foreground hover:underline focus-visible:underline" onClick={() => router.push(`/reports?report=${encodeURIComponent(item.reportId)}`)}>{item.question}</button>
-        {item.hasEvidenceChange && <span className="mt-1 inline-block rounded-control bg-primary-subtle px-2 py-1 text-sm font-semibold text-primary">근거 변경</span>}
         <p className="mt-2 text-right text-sm text-foreground-muted">저장일: {date(item.createdAt)}</p></li>)}</ul>}
     </>;
 }
