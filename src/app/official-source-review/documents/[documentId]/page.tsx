@@ -3,12 +3,11 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { ClaimVersionComparison } from "@/components/source-review/ClaimVersionComparison";
 import { Toast } from "@/components/ui/Toast";
 import { ReviewField } from "@/components/source-review/ReviewField";
 import { ReviewSummaryCards, type ReviewBucket } from "@/components/source-review/ReviewSummaryCards";
 import { ApiResponseError } from "@/lib/api/errors";
-import { documentReviewApi, type ChangeObservation, type SavedChange, type Claim, type ClaimAudit, type DocumentSummary, type UsageReview, type VersionComparison } from "@/lib/api/document-review";
+import { documentReviewApi, type ChangeObservation, type Claim, type ClaimAudit, type DocumentSummary, type UsageReview } from "@/lib/api/document-review";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
 import { nearbyReviewContext } from "@/lib/source-review/reviewer-context.mjs";
 
@@ -32,8 +31,6 @@ export default function DocumentReviewPage() {
   const [claimFilter, setClaimFilter] = useState<ReviewBucket | null>(null);
   const [versionFilter, setVersionFilter] = useState("latest");
   const [audit, setAudit] = useState<ClaimAudit[]>([]);
-  const [changes, setChanges] = useState<SavedChange[]>([]);
-  const [comparison, setComparison] = useState<VersionComparison | null>(null);
   const [usage, setUsage] = useState("HOLD");
   const [basisUrl, setBasisUrl] = useState("");
   const [reason, setReason] = useState("");
@@ -49,14 +46,11 @@ export default function DocumentReviewPage() {
   const [notice, setNotice] = useState("");
   const [change, setChange] = useState<ChangeObservation | null>(null);
   const refresh = useCallback(async () => {
-    setComparison(null);
     const found = (await documentReviewApi.documents()).find((value) => value.documentId === id);
     if (!found) throw new Error("document unavailable");
     const [reviews, audits, observation] = await Promise.all([documentReviewApi.usage(id, found.rawSha256), documentReviewApi.audit(id, found.rawSha256), documentReviewApi.changeStatus(id)]);
     const currentClaims = reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.claims(id, found.rawSha256) : [];
-    const versionComparison = found.documentVersion > 1 && reviews[0]?.decision === "ALLOWED" ? await documentReviewApi.comparison(id, found.rawSha256) : null;
-    setChanges(versionComparison ? await documentReviewApi.changeDecisions(id, found.rawSha256) : []);
-    setDoc(found); setHistory(reviews); setAudit(audits); setClaims(currentClaims); setChange(observation); setComparison(versionComparison);
+    setDoc(found); setHistory(reviews); setAudit(audits); setClaims(currentClaims); setChange(observation);
   }, [id]);
   useEffect(() => { const message = sessionStorage.getItem("review-toast"); if (message) { sessionStorage.removeItem("review-toast"); window.setTimeout(() => setNotice(message), 0); } }, []);
   useEffect(() => { let live = true; Promise.resolve().then(refresh).catch(() => { if (live) setError("문서를 확인할 수 없습니다. Reviewer 권한과 문서 판본을 확인해 주세요."); });
@@ -111,14 +105,10 @@ export default function DocumentReviewPage() {
       {change?.reasonCode && <p>{checkReason[change.reasonCode] ?? "점검 사유를 확인해 주세요."}</p>}
       <p><strong>최근 점검 시각:</strong> {change?.checkedAt ? reviewTime(change.checkedAt) : "기록 없음"}</p>
       <p><strong>마지막 정상 비교:</strong> {change?.lastSuccessAt ? reviewTime(change.lastSuccessAt) : "기록 없음"}</p>
-      {change?.changeDetected && <p>변경이 확인된 판본입니다. 재검토 전까지 기존 근거의 검색과 공개가 제한됩니다. <Link className="text-primary underline" href="/official-source-review/documents/new">문서 추가</Link>에서 같은 URL을 다시 확인하고 최신 본문과 이용조건을 검토한 뒤 등록해 주세요. 승계 결과와 새 후보를 검토한 뒤 서비스에 직접 반영해 주세요.</p>}
+      {change?.changeDetected && <p>변경이 확인된 판본입니다. 재검토 전까지 기존 근거의 검색과 공개가 제한됩니다. <Link className="text-primary underline" href="/official-source-review/documents/new">문서 추가</Link>에서 같은 URL을 다시 확인하고 최신 본문과 이용조건을 검토한 뒤 등록해 주세요. 현재 판본의 후보를 검토한 뒤 서비스에 직접 반영해 주세요.</p>}
       <button disabled={busy} className={secondaryButton} onClick={() => void act(async () => { const result = await documentReviewApi.checkChange(id); if (result.result === "FAILED") throw new Error("SOURCE_CHANGE_CHECK_FAILED"); }, "확인이 완료되었습니다.", "원문 확인 중...")}>{busyAction === "원문 확인 중..." ? busyAction : "↻ 원문 변경 확인"}</button>
       <p>공식 원문과 문맥, 제3자 권리를 직접 대조해 주세요.</p>
     </header>
-    {comparison && doc.documentVersion > 1 && <ClaimVersionComparison key={doc.documentId}
-      changes={changes} onSave={async request => { await documentReviewApi.decideChange(id, { ...request, expectedRawSha256: doc.rawSha256 }); }}
-      reload={async () => setChanges(await documentReviewApi.changeDecisions(id, doc.rawSha256))}
-      version={doc.documentVersion} comparison={comparison} currentClaims={claims} />}
     {error && <p role="alert" className="text-red-700">{error}</p>}{notice && <Toast message={notice} onClose={() => setNotice("")} />}
     <section className="space-y-3"><h2 className="text-xl font-bold">문서 이용조건 검토</h2><div className="space-y-3 rounded-card border border-border p-5">
       <p>등록 시 확인한 범위와 서비스 활용 범위는 별도입니다.</p>
