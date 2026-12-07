@@ -37,7 +37,7 @@ export function AppHeader({ rightSlot, logoOnly = false, confirmLeave = false }:
       {!logoOnly && <nav aria-label="주요 메뉴" className="flex max-w-full flex-wrap items-center justify-center gap-x-2 whitespace-nowrap text-[13px] font-bold text-black sm:gap-x-6 sm:text-base">
         <Link className="inline-flex min-h-11 items-center px-1" href="/faq">자주 묻는 질문</Link>
         <Link className="inline-flex min-h-11 items-center px-1" href="/official-documents">공식문서</Link>
-        {session.data?.authenticated && <Link className="inline-flex min-h-11 items-center px-1" href="/reports">상담 기록</Link>}
+        {session.data?.authenticated && <Link className="inline-flex min-h-11 items-center px-1" href="/guidance/reports">상담 기록</Link>}
         {session.data?.authenticated && reviewer.data === true && <Link className="inline-flex min-h-11 items-center px-1" href="/document-management">문서 관리</Link>}
         {session.data?.authenticated ? <button type="button" disabled={pending} onClick={() => void handleLogout()}>{pending ? "로그아웃 중" : "로그아웃"}</button>
           : <Link className="inline-flex min-h-11 items-center px-1" href="/auth/login">로그인</Link>}
