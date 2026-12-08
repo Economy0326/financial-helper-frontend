@@ -17,10 +17,11 @@ export function listOfficialDocuments(title: string, page: number, signal: Abort
   return apiFetch<DocumentPage>(`/official-documents?${params}`, { cache: "no-store", signal });
 }
 
-export function searchOfficialDocuments(question: string) {
+export function searchOfficialDocuments(question: string, signal: AbortSignal) {
   return apiFetch<DocumentHit[]>("/official-documents/search", {
     method: "POST",
     body: { question },
+    signal,
     cache: "no-store",
   });
 }
