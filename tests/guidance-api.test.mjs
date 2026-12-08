@@ -60,3 +60,29 @@ test("guidance writes are bound to the CSRF bootstrap account and only send serv
     else process.env.NEXT_PUBLIC_API_BASE_URL = previousBase;
   }
 });
+
+test("a late private response is discarded when the account session is cleared", async () => {
+  const errors = await moduleUrl("errors");
+  const client = await import(await moduleUrl("client", { config: await moduleUrl("config"), errors }));
+  const original = globalThis.fetch;
+  const previousBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+  process.env.NEXT_PUBLIC_API_BASE_URL = "http://localhost/api/v1";
+  let release;
+  let signal;
+  globalThis.fetch = async (_url, options) => {
+    signal = options.signal;
+    await new Promise(resolve => { release = resolve; });
+    return Response.json({ obsolete: true });
+  };
+  try {
+    const read = client.apiFetch("/guidance/reports");
+    client.resetClientAuthState();
+    assert.equal(signal.aborted, true);
+    release();
+    await assert.rejects(read, { name: "AbortError" });
+  } finally {
+    globalThis.fetch = original;
+    if (previousBase === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    else process.env.NEXT_PUBLIC_API_BASE_URL = previousBase;
+  }
+});
