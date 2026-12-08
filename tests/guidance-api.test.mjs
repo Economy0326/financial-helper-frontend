@@ -59,6 +59,13 @@ test("guidance writes are bound to the CSRF bootstrap account and only send serv
     assert.deepEqual(calls.slice(8).map(c => c.path), ["/api/v1/guidance/recoverable", "/api/v1/guidance/start-status"]);
     assert.equal(calls[8].options.body, undefined);
     assert.deepEqual(JSON.parse(calls[9].options.body), { startKey: "pending-key" });
+    const replacement = {id: "old-session", state: "CHOOSING"};
+    await api.startGuidance("second", "new-key", "합성 질문", replacement);
+    assert.deepEqual(JSON.parse(calls[10].options.body).replacement, replacement);
+    await api.endGuidance("second", "old-session");
+    assert.equal(calls[11].path, "/api/v1/guidance/old-session/end");
+    assert.equal(calls[11].options.method, "POST");
+    await assert.rejects(api.endGuidance("first","old-session"), /계정이 변경/);
     assert.ok(calls.slice(8).every(c => c.options.cache === "no-store"));
   } finally {
     globalThis.fetch = original;

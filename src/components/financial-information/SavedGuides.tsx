@@ -5,7 +5,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiResponseError } from "@/lib/api/errors";
-import { deleteSavedGuide, guidanceError, listGuides, readSavedGuide, saveGuide } from "@/lib/api/guidance";
+import { deleteSavedGuide, endGuidance, guidanceError, listGuides, readSavedGuide, saveGuide } from "@/lib/api/guidance";
 import { useSessionQuery } from "@/lib/query/session";
 import { FinancialGuide } from "./FinancialGuide";
 
@@ -20,12 +20,24 @@ function reportError(error: unknown) {
 }
 
 export function SaveGuideButton({ owner, id }: { owner: string; id: string }) {
-  const save = useMutation({ mutationFn: () => saveGuide(owner, id), retry: false });
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  const action = useMutation({ mutationFn: async (save: boolean) => {
+    if (save) {
+      await saveGuide(owner, id);
+      router.replace(listPath + "/" + id);
+    } else {
+      await endGuidance(owner, id);
+      router.replace("/");
+    }
+  }, retry: false });
   return <div className="space-y-2 pt-4 print:hidden">
-    {save.isSuccess ? <Link href={listPath} className="text-primary underline">저장한 안내문을 상담 기록에서 보기</Link>
-      : <button className={button} disabled={save.isPending} onClick={() => save.mutate()}>
-        {save.isPending ? "저장 중…" : "상담 기록에 저장하기"}</button>}
-    {save.isError && <p role="alert">{reportError(save.error)}</p>}
+    <button className={button} disabled={action.isPending} onClick={() => action.mutate(true)}>상담 기록에 저장하기</button>
+    <button className={button} disabled={action.isPending} onClick={() => setConfirm(true)}>저장하지 않고 상담 끝내기</button>
+    {confirm && <section><p>끝내면 이 상담을 다시 이어가거나 저장할 수 없어요.</p>
+      <button className={button} disabled={action.isPending} onClick={() => action.mutate(false)}>저장하지 않고 끝내기 확인</button>
+      <button className={button} onClick={() => setConfirm(false)}>취소</button></section>}
+    {action.isError && <p role="alert">{reportError(action.error)}</p>}
   </div>;
 }
 

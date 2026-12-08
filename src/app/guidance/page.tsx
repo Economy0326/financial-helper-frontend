@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiResponseError } from "@/lib/api/errors";
-import { findGuidanceStart, guidanceError, startGuidance, usageQuery } from "@/lib/api/guidance";
+import { findGuidanceStart, guidanceError, startGuidance, usageQuery, recoveryQuery, type Recoverable } from "@/lib/api/guidance";
 import { useSessionQuery } from "@/lib/query/session";
 
 export default function StartGuidancePage() {
@@ -16,6 +16,11 @@ function StartForm({ owner }: { owner: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const usage = useQuery(usageQuery(owner));
+  const recovery = useQuery(recoveryQuery(owner));
+  const [replacement, setReplacement] = useState<Pick<Recoverable, "id" | "state">>();
+  const current = recovery.data;
+  const processing = current?.state === "INITIAL" || current?.state === "FOLLOWUP";
+  const confirmed = current ? replacement?.id === current.id && replacement.state === current.state : !replacement;
   const [question, setQuestion] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +32,7 @@ function StartForm({ owner }: { owner: string }) {
   });
   const [notFound, setNotFound] = useState(false);
   const awaitingLookup = !!pendingKey && !notFound;
-  const allowed = usage.data?.canStart && !awaitingLookup;
+  const allowed = usage.data?.canStart && recovery.isSuccess && confirmed && !processing && !awaitingLookup;
 
   function remember(key: string | null) {
     setPendingKey(key);
@@ -69,11 +74,16 @@ function StartForm({ owner }: { owner: string }) {
       // Only the opaque key survives refresh. The original question stays in memory.
       const key = pendingKey ?? crypto.randomUUID();
       remember(key);
-      const view = await startGuidance(owner, key, question.trim());
+      const view = await startGuidance(owner, key, question.trim(), replacement);
       router.replace(`/guidance/${encodeURIComponent(view.id)}`);
       remember(null);
     } catch (failure) {
-      setNotFound(failure instanceof ApiResponseError && failure.status === 400);
+      if (failure instanceof ApiResponseError && failure.status === 409) {
+        setReplacement(undefined);
+        setConsent(false);
+        await recovery.refetch();
+      }
+      setNotFound(failure instanceof ApiResponseError && (failure.status === 400 || failure.status === 409));
       if (failure instanceof ApiResponseError && failure.status === 410) remember(null);
       setError(guidanceError(failure));
       lock.current = false;
@@ -87,12 +97,23 @@ function StartForm({ owner }: { owner: string }) {
     <h1 className="text-3xl font-bold">AI에게 쉽게 설명받기</h1>
     {pendingKey && !busy && <button type="button" className="min-h-12 rounded-control border px-5"
       onClick={() => void lookup()}>이전 시작 요청 확인 · 추가 차감 없음</button>}
+    {recovery.isError && <button type="button" onClick={() => void recovery.refetch()}>이전 상담 상태 다시 확인</button>}
+    {current && !confirmed && <section aria-label="이전 상담" className="space-y-3 rounded-card bg-surface p-5">
+      <p>{processing ? "이전 상담을 처리하고 있어요. 완료 후 새 상담을 시작할 수 있어요." : "새 상담이 접수되면 저장하지 않은 이전 상담은 끝나고 오늘 이용 횟수가 1회 차감돼요."}</p>
+      <div className="flex flex-wrap gap-4">
+        <button type="button" onClick={() => router.push("/guidance/"+current.id+(["READY","FALLBACK"].includes(current.state)?"/result":""))}>이전 상담 이어서 하기</button>
+        {!processing && <button type="button" disabled={!usage.data?.canStart} onClick={() => {setReplacement({ id: current.id, state: current.state }); setConsent(false);}}>새로운 상담 시작하기</button>}
+        <button type="button" onClick={() => router.push("/")}>취소</button>
+      </div>
+    </section>}
+    {replacement && !current && <button type="button" onClick={() => {setReplacement(undefined);setConsent(false);}}>이전 상담이 종료됐어요. 신규 시작 다시 확인</button>}
     <label className="block font-bold" htmlFor="guidance-question">어떤 금융정보가 궁금하세요?</label>
     <textarea id="guidance-question" rows={4} maxLength={1500} required disabled={busy} value={question}
       onChange={event => setQuestion(event.target.value)} aria-describedby="privacy" className="w-full rounded-control border border-border-strong bg-surface p-4" />
     <p id="privacy" className="text-foreground-muted">질문과 선택한 답변이 공식문서 근거와 함께 외부 AI(OpenAI)에 전달됩니다. 이름·연락처·계좌번호는 입력하지 마세요.</p>
     <section className="space-y-2 rounded-card bg-surface p-5">
       {usage.isSuccess && <p className="font-bold">오늘 남은 상담 {usage.data.remaining}회</p>}
+      <p>이어서 이용하거나 결과를 저장할 수 있는 기한은 상담을 시작한 날 밤 12시(한국 시간)까지예요. 자정을 넘어 검증을 마친 결과는 완료 후 10분 동안 확인하고 저장할 수 있어요.</p>
       <p>시작하면 상담 1회가 차감됩니다. 시작 후 실패하거나 중단해도 복구되지 않아요. 추가질문에 답할 때는 더 차감되지 않아요.</p>
       {usage.isSuccess && !usage.data.canStart && <p>{usage.data.remaining === 0
         ? `오늘 이용량을 모두 사용했어요.${usage.data.nextAvailableAt ? " 다음 이용 가능 시각: " + new Date(usage.data.nextAvailableAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (한국 시간)" : ""}`

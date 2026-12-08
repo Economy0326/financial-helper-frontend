@@ -18,7 +18,7 @@ export function GuidanceQuestions({ questions, busy, finish }: {
     <h1 className="text-3xl font-bold">추가로 확인할 내용이 있어요</h1>
     <p>질문 {questions.length}개에 답하면 선택한 조건으로 다시 찾아드려요. 지금 확인된 내용만 볼 수도 있어요.</p>
     <div className="flex flex-wrap gap-3">
-      <button className={secondary} disabled={busy} onClick={() => finish(null)}>바로 설명받기</button>
+      <button className={secondary} disabled={busy} onClick={() => finish(null)}>현재 내용으로 설명받기</button>
       <button className={action} disabled={busy} onClick={() => setStep(0)}>추가질문에 답하기</button>
     </div>
   </section>;
@@ -51,8 +51,9 @@ export function GuidanceQuestions({ questions, busy, finish }: {
           </button>
         </li>)}</ul>
       <button className={action} disabled={busy} onClick={() => finish(choices.length ? choices : null)}>
-        {choices.length ? "선택한 답변 제출" : "바로 설명받기"}
+        {choices.length ? "선택한 답변 제출" : "현재 내용으로 설명받기"}
       </button>
     </>}
+    {(q || choices.length > 0) && <button className={secondary} disabled={busy} onClick={() => finish(null)}>현재 내용으로 설명받기</button>}
   </section>;
 }

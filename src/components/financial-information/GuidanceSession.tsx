@@ -46,9 +46,11 @@ export function GuidanceSession({ id, result = false }: { id: string; result?: b
   if (view.isError) return <div role="alert">{guidanceError(view.error)} <button className="underline" onClick={() => void view.refetch()}>상태 다시 확인</button></div>;
   const data = view.data;
   if (!data || data.state === "INITIAL" || data.state === "FOLLOWUP") return <p role="status">상담을 확인하고 있어요.</p>;
-  if (data.state === "READY" && data.guide) {
+  if ((data.state === "READY" || data.state === "FALLBACK") && data.guide) {
     if (result) return view.isFetching ? <p role="status">공식 근거를 다시 확인하고 있어요.</p> :
-      <><FinancialGuide guide={data.guide} />{owner && <SaveGuideButton owner={owner} id={id} />}</>;
+      <>{data.state === "FALLBACK" && <p role="status">추가 답변을 완성하지 못했어요. 추가 차감은 없으며 처음 검증한 안내문을 확인하고 저장할 수 있어요.</p>}
+        {data.nextChangeAt && <p>조회·저장 기한은 한국 시간 {new Date(data.nextChangeAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}까지예요.</p>}
+        <FinancialGuide guide={data.guide} />{owner && <SaveGuideButton owner={owner} id={id} />}</>;
     return <section className="space-y-5"><h1 className="text-3xl font-bold">금융 안내문이 준비됐어요</h1>
       <Link prefetch={false} className="inline-flex min-h-12 items-center rounded-control bg-primary px-5 font-bold text-white" href={path + "/result"}>결과 확인하기</Link>
     </section>;
