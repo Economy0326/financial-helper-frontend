@@ -18,6 +18,9 @@ type Doc = {
 const errors: Record<string,string> = {
   DOCUMENT_STATE_CHANGED:"다른 작업으로 상태가 바뀌었어요. 새 상태에서 다시 확인해 주세요.",
   SOURCE_TEXT_REVIEW_REQUIRED:"개인정보·제3자 권리와 본문 저장·추출 근거를 확인해 주세요.",
+  DOCUMENT_SERVICE_RIGHTS_REQUIRED:"이 문서의 이용 조건과 제3자 권리를 확인해 주세요.",
+  DOCUMENT_ALREADY_MANAGED:"이미 관리 중인 문서입니다. 목록에서 현재 판본과 이용 조건을 확인해 주세요.",
+  SOURCE_USAGE_DECISION_INVALID:"확인한 이용 조건이나 허락서 번호를 입력해 주세요.",
   DOCUMENT_BOARD_URL_REQUIRED:"금융위원회 보도자료 게시물의 공식 URL을 입력해 주세요.",
   DOCUMENT_BUSY:"이미 처리 중이에요.", DOCUMENT_PROCESS_INTERRUPTED:"이전 처리가 중단되어 재처리가 필요해요.",
   DOCUMENT_PUBLICATION_FAILED:"검색 반영에 실패했어요. 로컬 검색 서비스 상태를 확인한 뒤 다시 시도해 주세요.",
@@ -54,18 +57,37 @@ function Inventory({owner}:{owner:string}) {
   const [page,setPage]=useState(0);
   const [inactive,setInactive]=useState(false);
   const [url,setUrl]=useState("");
+  const [basisUrl,setBasisUrl]=useState("");
+  const [reason,setReason]=useState("");
+  const [confirmed,setConfirmed]=useState(false);
   const list=useQuery({queryKey:["managed-documents",owner,page,inactive],retry:false,gcTime:0,
     queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page+"&inactive="+inactive,{cache:"no-store",signal}),
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
-  const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,body:{url:url.trim()}}),
-    onSuccess:async()=>{setUrl("");setPage(0);await list.refetch();},retry:false});
+  const ready=confirmed && !!url.trim() && !!basisUrl.trim() && !!reason.trim();
+  const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,
+    body:{url:url.trim(),rightsConfirmed:confirmed,basisUrl:basisUrl.trim(),reason:reason.trim()}}),
+    onSuccess:()=>{setUrl("");setBasisUrl("");setReason("");setConfirmed(false);setInactive(false);setPage(0);},
+    onSettled:()=>list.refetch(),retry:false});
   if(list.isError) return <p role="alert">{message(list.error)} <button className={button} onClick={()=>void list.refetch()}>다시 확인</button></p>;
   if(!list.data) return <p role="status">문서 목록 확인 중…</p>;
-  return <><form className="space-y-3 rounded-card bg-surface p-5" onSubmit={(e:FormEvent)=>{e.preventDefault();if(!create.isPending)create.mutate();}}>
-    <label className="block font-semibold">금융위원회 보도자료 URL<input className={input} required type="url" maxLength={2000} value={url} onChange={e=>setUrl(e.target.value)}/></label>
-    <button className={button} disabled={create.isPending}>등록 후보 추가</button>
-    {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">등록 후보를 확인했어요.</p>}
+  return <><form className="space-y-3 rounded-card bg-surface p-5" onSubmit={(e:FormEvent)=>{e.preventDefault();if(ready && !create.isPending)create.mutate();}}>
+    <fieldset disabled={create.isPending} className="space-y-3">
+      <legend className="text-xl font-bold">공식문서 등록</legend>
+      <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
+        aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);}}/></label>
+      <p id="official-url-help">금융위원회 공식문서만 등록할 수 있습니다.</p>
+      <label className="block">이용 근거 URL<input className={input} required type="url" placeholder="https://" value={basisUrl}
+        onChange={e=>{setBasisUrl(e.target.value);setConfirmed(false);}}/></label>
+      <label className="block">확인한 이용 조건 또는 기관 허락 문서번호<input className={input} required maxLength={1000} value={reason}
+        onChange={e=>{setReason(e.target.value);setConfirmed(false);}}/></label>
+      <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required checked={confirmed}
+        aria-describedby="rights-help" onChange={e=>setConfirmed(e.target.checked)}/>문서의 이용 조건 및 제3자 저작권을 확인했습니다.</label>
+      <p id="rights-help">원문 저장, 가공, 검색, 발췌 및 외부 AI 활용이 허용된 문서만 등록해 주세요. 본문에 개인정보가 없는지도 확인해 주세요.</p>
+      <button className={button} disabled={!ready || create.isPending}>문서 등록하기</button>
+    </fieldset>
+    {create.isPending && <p role="status">원문을 수집하고 검색에 반영하고 있어요.</p>}
+    {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">문서를 등록하고 검색에 반영했어요.</p>}
   </form><label className="block"><input type="checkbox" checked={inactive}
     onChange={event=>{setPage(0);setInactive(event.target.checked);}}/> 비활성·재활성 검토 중인 문서만 보기</label>
   <button className={button} onClick={()=>void list.refetch()}>목록 새로 확인</button>
