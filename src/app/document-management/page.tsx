@@ -10,6 +10,7 @@ import { ApiResponseError } from "@/lib/api/errors";
 
 const endpoint = "/source-review/managed-documents";
 type Doc = {
+  attachmentUrl: string | null;
   id: string; revision: number; enabled: boolean; url: string; title: string | null;
   documentId: string | null; version: number | null; checkedAt: string | null; changedAt: string | null;
   reviewId: string | null; decision: string | null; scopes: string | null; basisUrl: string | null;
@@ -21,7 +22,9 @@ const errors: Record<string,string> = {
   DOCUMENT_SERVICE_RIGHTS_REQUIRED:"이 문서의 이용 조건과 제3자 권리를 확인해 주세요.",
   DOCUMENT_ALREADY_MANAGED:"이미 관리 중인 문서입니다. 목록에서 현재 판본과 이용 조건을 확인해 주세요.",
   SOURCE_USAGE_DECISION_INVALID:"확인한 이용 조건이나 허락서 번호를 입력해 주세요.",
-  DOCUMENT_BOARD_URL_REQUIRED:"금융위원회 보도자료 게시물의 공식 URL을 입력해 주세요.",
+  DOCUMENT_BOARD_URL_REQUIRED:"금융위원회 보도자료 또는 고시 게시물의 공식 URL을 입력해 주세요.",
+  DOCUMENT_ATTACHMENT_REVIEW_REQUIRED:"첨부파일의 연결, 파일 변경 여부와 추출 구조를 확인하고 다시 검토해 주세요.",
+  DOCUMENT_ATTACHMENT_ALREADY_REGISTERED:"같은 PDF 파일이 다른 게시물에 등록되어 있습니다.",
   DOCUMENT_BUSY:"이미 처리 중이에요.", DOCUMENT_PROCESS_INTERRUPTED:"이전 처리가 중단되어 재처리가 필요해요.",
   DOCUMENT_PUBLICATION_FAILED:"검색 반영에 실패했어요. 로컬 검색 서비스 상태를 확인한 뒤 다시 시도해 주세요.",
   DOCUMENT_STRUCTURE_UNSUPPORTED:"본문·표·각주 관계를 안전하게 추출할 수 없어요. 공식 원문의 구조를 검토해 주세요.",
@@ -43,6 +46,37 @@ const input="block w-full rounded-control border border-border-strong bg-surface
 const purposes={SEARCH:"로컬 검색",EXCERPT:"사용자 원문 발췌",EXTERNAL_AI:"외부 AI 전송"};
 const date=(value:string|null)=>value ? new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) : "기록 없음";
 
+type Attachment = {url:string;sha256:string};
+function AttachmentReview({owner,page,basis,reason,onSelect}:{owner:string;page:string;basis:string;reason:string;onSelect:(file:Attachment|null)=>void}) {
+  const [file,setFile]=useState("");
+  const [consent,setConsent]=useState<{basis:string;reason:string}|null>(null);
+  const inspection=consent?.basis===basis && consent?.reason===reason;
+  const links=useQuery({queryKey:["managed-attachments",owner,page],retry:false,gcTime:0,
+    queryFn:({signal})=>apiFetch<{name:string;url:string}[]>(endpoint+"/attachments",
+      {method:"POST",expectedAccountId:owner,signal,body:{url:page}})});
+  const preview=useQuery({queryKey:["managed-attachment-preview",owner,page,file],enabled:inspection,retry:false,gcTime:0,
+    queryFn:({signal})=>apiFetch<{selection:Attachment;text:string}>(endpoint+"/attachments/preview",
+      {method:"POST",expectedAccountId:owner,signal,body:{url:page,attachmentUrl:file,inspectionConfirmed:true,basisUrl:basis,reason}})});
+  return <div className="space-y-2">
+    {links.isPending && <p role="status">공식 게시물의 첨부 목록을 확인하고 있어요.</p>}
+    {links.isError && <p role="alert">{message(links.error)}</p>}
+    {links.data && (links.data.length ? <label className="block">검토할 PDF
+      <select className={input} value={file} onChange={e=>{onSelect(null);setConsent(null);setFile(e.target.value);}}>
+        <option value="">파일 선택</option>
+        {links.data.map(link=><option key={link.url} value={link.url}>{link.name}</option>)}
+      </select></label> : <p>이 게시물에 연결된 PDF가 없습니다.</p>)}
+    {file && <a className="block text-primary underline" href={file} target="_blank" rel="noopener noreferrer">공식 PDF 열기 (새 창)</a>}
+    {file && !inspection && <button className={button} type="button" disabled={!basis.trim() || !reason.trim()}
+      onClick={()=>setConsent({basis,reason})}>이 파일의 저장·추출 이용 근거를 확인하고 추출문 보기</button>}
+    {inspection && preview.isPending && <p role="status">PDF 본문을 추출하고 있어요.</p>}
+    {preview.isError && <p role="alert">{message(preview.error)}</p>}
+    {inspection && preview.data && <>
+      <p>첨부파일의 이용 조건을 확인하고 아래 추출문을 원문의 조문·수치·각주·시행일과 대조해 주세요.</p>
+      <pre tabIndex={0} aria-label="PDF 추출문" className="max-h-72 overflow-auto whitespace-pre-wrap rounded-control border p-3">{preview.data.text}</pre>
+      <button type="button" className={button} onClick={()=>onSelect(preview.data.selection)}>이 파일로 진행</button></>}
+  </div>;
+}
+
 export default function DocumentManagementPage() {
   const session=useSessionQuery();
   return <><AppHeader/><main className="mx-auto max-w-3xl space-y-6 px-5 py-8">
@@ -60,14 +94,16 @@ function Inventory({owner}:{owner:string}) {
   const [basisUrl,setBasisUrl]=useState("");
   const [reason,setReason]=useState("");
   const [confirmed,setConfirmed]=useState(false);
+  const [pdfMode,setPdfMode]=useState(false);
+  const [attachment,setAttachment]=useState<Attachment|null>(null);
   const list=useQuery({queryKey:["managed-documents",owner,page,inactive],retry:false,gcTime:0,
     queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page+"&inactive="+inactive,{cache:"no-store",signal}),
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
-  const ready=confirmed && !!url.trim() && !!basisUrl.trim() && !!reason.trim();
+  const ready=confirmed && !!url.trim() && !!basisUrl.trim() && !!reason.trim() && (!pdfMode || !!attachment);
   const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,
-    body:{url:url.trim(),rightsConfirmed:confirmed,basisUrl:basisUrl.trim(),reason:reason.trim()}}),
-    onSuccess:()=>{setUrl("");setBasisUrl("");setReason("");setConfirmed(false);setInactive(false);setPage(0);},
+    body:{url:url.trim(),rightsConfirmed:confirmed,basisUrl:basisUrl.trim(),reason:reason.trim(),attachment}}),
+    onSuccess:()=>{setUrl("");setBasisUrl("");setReason("");setConfirmed(false);setPdfMode(false);setAttachment(null);setInactive(false);setPage(0);},
     onSettled:()=>list.refetch(),retry:false});
   if(list.isError) return <p role="alert">{message(list.error)} <button className={button} onClick={()=>void list.refetch()}>다시 확인</button></p>;
   if(!list.data) return <p role="status">문서 목록 확인 중…</p>;
@@ -75,12 +111,18 @@ function Inventory({owner}:{owner:string}) {
     <fieldset disabled={create.isPending} className="space-y-3">
       <legend className="text-xl font-bold">공식문서 등록</legend>
       <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
-        aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);}}/></label>
+        aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);setPdfMode(false);setAttachment(null);}}/></label>
       <p id="official-url-help">금융위원회 공식문서만 등록할 수 있습니다.</p>
+      {url.trim() && <label className="block">등록할 원문<select className={input} value={pdfMode?"pdf":"html"}
+        onChange={e=>{setPdfMode(e.target.value==="pdf");setAttachment(null);setConfirmed(false);}}>
+        <option value="html">게시물 본문</option><option value="pdf">게시물의 PDF 첨부파일</option></select></label>}
       <label className="block">이용 근거 URL<input className={input} required type="url" placeholder="https://" value={basisUrl}
-        onChange={e=>{setBasisUrl(e.target.value);setConfirmed(false);}}/></label>
+        onChange={e=>{setBasisUrl(e.target.value);setConfirmed(false);setAttachment(null);}}/></label>
       <label className="block">확인한 이용 조건 또는 기관 허락 문서번호<input className={input} required maxLength={1000} value={reason}
-        onChange={e=>{setReason(e.target.value);setConfirmed(false);}}/></label>
+        onChange={e=>{setReason(e.target.value);setConfirmed(false);setAttachment(null);}}/></label>
+      {pdfMode && <AttachmentReview owner={owner} page={url.trim()} basis={basisUrl} reason={reason}
+        onSelect={file=>{setAttachment(file);setConfirmed(false);}}/>}
+      {attachment && <p role="status">검토한 PDF를 선택했습니다.</p>}
       <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required checked={confirmed}
         aria-describedby="rights-help" onChange={e=>setConfirmed(e.target.checked)}/>문서의 이용 조건 및 제3자 저작권을 확인했습니다.</label>
       <p id="rights-help">원문 저장, 가공, 검색, 발췌 및 외부 AI 활용이 허용된 문서만 등록해 주세요. 본문에 개인정보가 없는지도 확인해 주세요.</p>
@@ -104,6 +146,8 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
   const [reason,setReason]=useState("");
   const [privacy,setPrivacy]=useState(false),[third,setThird]=useState(false),[storage,setStorage]=useState(false);
   const [scopes,setScopes]=useState<string[]>([]);
+  const [reviewPdf,setReviewPdf]=useState(false);
+  const [attachment,setAttachment]=useState<Attachment|null>(null);
   const mutation=useMutation({retry:false,mutationFn:({action,fields}:{action:string;fields:object})=>
     apiFetch<void>(endpoint+"/"+doc.id+"/"+action,{method:"POST",expectedAccountId:owner,body:{revision:doc.revision,...fields}}),
     onSettled:()=>refresh()});
@@ -124,18 +168,22 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
     {doc.reactivating && <p>원문을 다시 확인하고 이용 범위를 승인한 뒤 공개 검색에 반영하면 활성화됩니다.</p>}
     {doc.standing && <p>이 URL의 후속 판본에 적용할 이용 근거가 등록되어 있습니다.</p>}
     {doc.enabled && <details><summary className="cursor-pointer py-2 font-semibold">이용권 검토 및 처리</summary>
-      <div className="space-y-3"><label className="block">이용 근거 URL<input className={input} type="url" value={basis} onChange={e=>setBasis(e.target.value)}/></label>
-      <label className="block">확인 근거 또는 보류 사유<input className={input} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
+      <div className="space-y-3"><label className="block">이용 근거 URL<input className={input} type="url" value={basis} onChange={e=>{setBasis(e.target.value);setAttachment(null);}}/></label>
+      <label className="block">확인 근거 또는 보류 사유<input className={input} maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);setAttachment(null);}}/></label>
       <label className="block"><input type="checkbox" checked={storage} onChange={e=>setStorage(e.target.checked)}/> 본문 저장·추출·검토 허용 확인</label>
       <label className="block"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> 개인정보 검토 완료</label>
       <label className="block"><input type="checkbox" checked={third} onChange={e=>setThird(e.target.checked)}/> 제3자 권리 검토 완료</label>
-      <button className={button} disabled={busy || !reviewed} onClick={()=>send("collect",{permission:{basisUrl:basis,reason,storageAndExtractionApproved:storage,privacyReviewed:privacy,thirdPartyReviewed:third}})}>
+      {(doc.attachmentUrl || !doc.documentId) && <><button type="button" className={button} onClick={()=>{setReviewPdf(!reviewPdf);setAttachment(null);setStorage(false);setThird(false);setPrivacy(false);}}>
+        {reviewPdf?"파일 선택 취소":"첨부 PDF 다시 검토"}</button>
+        {reviewPdf && <AttachmentReview owner={owner} page={doc.url} basis={basis} reason={reason} onSelect={file=>{setAttachment(file);setStorage(false);setThird(false);setPrivacy(false);}}/>}
+        {attachment && <p role="status">검토한 PDF를 선택했습니다.</p>}</>}
+      <button className={button} disabled={busy || !reviewed || (reviewPdf && !attachment)} onClick={()=>send("collect",{attachment,permission:{basisUrl:basis,reason,storageAndExtractionApproved:storage,privacyReviewed:privacy,thirdPartyReviewed:third}})}>
         {doc.version || doc.error?"원문 다시 수집":"원문 수집"}</button>
       {doc.documentId && <><fieldset><legend>추가로 허용된 이용 범위</legend>{Object.entries(purposes).map(([key,label])=>
         <label className="mr-4 inline-block" key={key}><input type="checkbox" checked={scopes.includes(key)}
           onChange={e=>setScopes(e.target.checked?[...scopes,key]:scopes.filter(s=>s!==key))}/> {label}</label>)}</fieldset>
-        <label className="block"><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>
-          이용 근거가 이 URL의 후속 텍스트 판본에도 동일하게 적용됨을 확인했습니다</label>
+        {!doc.attachmentUrl && <label className="block"><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>
+          이용 근거가 이 URL의 후속 텍스트 판본에도 동일하게 적용됨을 확인했습니다</label>}
         <button className={button} disabled={busy || !reviewed} onClick={()=>rights("ALLOWED")}>선택한 이용 범위 승인</button>
         <button className={button} disabled={mutation.isPending || !basis || !reason.trim()} onClick={()=>{if(window.confirm("이 판본의 이용을 보류할까요?"))rights("HOLD");}}>이용권 철회·보류</button>
         <button className={button} disabled={busy || doc.decision!=="ALLOWED" || !doc.scopes?.split(",").includes("SEARCH")}
