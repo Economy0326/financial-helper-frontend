@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { OfficialDocumentStrip } from "@/components/financial-information/OfficialDocumentStrip";
 import { flushSync } from "react-dom";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { OfficialDocumentCard } from "@/components/financial-information/OfficialDocumentCard";
@@ -62,13 +63,13 @@ export default function OfficialSearchPage() {
 
   return <>
     <AppHeader />
-    <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
+    <main className="mx-auto max-w-4xl px-5 py-10 sm:px-8 sm:py-16">
       <h1 className="text-3xl font-bold">공식 금융정보 찾기</h1>
       <p className="mt-3 text-foreground-muted">질문과 관련된 공식문서를 찾습니다. 로그인 없이 이용할 수 있어요.</p>
       <p className="text-foreground-muted">검색어와 검색 결과는 상담 기록에 저장되지 않습니다.</p>
       <form onSubmit={submit} autoComplete="off" role="search" className="my-7 rounded-card border border-border bg-surface p-5">
         <label htmlFor="official-question" className="font-bold">어떤 금융정보를 찾으시나요?</label>
-        <textarea id="official-question" className="my-3 block w-full rounded-control border border-border-strong p-3" rows={3}
+        <textarea id="official-question" className="my-3 block w-full rounded-control border border-border-strong p-3" rows={6}
           value={question} onChange={event => {
             setQuestion(event.target.value);
             if (search.status !== "idle") setSearch({ status: "idle" });
@@ -79,6 +80,7 @@ export default function OfficialSearchPage() {
           <button disabled={!question.trim() || search.status === "pending"} className="min-h-11 rounded-control bg-primary px-5 font-bold text-white disabled:opacity-60">검색하기</button>
         </div>
       </form>
+      {search.status === "idle" && <OfficialDocumentStrip />}
       <p role="status" className="mb-3 font-semibold">
         {search.status === "pending" && "공식문서를 찾고 있어요."}
         {search.status === "success" && (search.data.length ? `관련 공식문서 ${search.data.length}건` : "검색된 공식문서가 없어요. 다른 검색어로 시도해 보세요.")}

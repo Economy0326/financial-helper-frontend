@@ -116,22 +116,28 @@ main { overflow-wrap: anywhere; }
 @media print {
   body:has(.saved-guide-print) header, body:has(.saved-guide-print) footer { display: none; }
   body:has(.saved-guide-print) main { max-width: none; padding: 0; }
+  .saved-guide-print table { table-layout: fixed; width: 100%; }
+  .saved-guide-print thead { display: table-header-group; }
   .saved-guide-print tr, .saved-guide-print blockquote { break-inside: avoid; }
   .saved-guide-print [role="region"] { overflow: visible; }
   .saved-guide-print a[href]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
 }
-.topic-scroll { scrollbar-width: none; }
-.topic-scroll::-webkit-scrollbar { display: none; }
+@media screen {
+  main { font-size: 1.125rem; }
+  main textarea { line-height: 1.65; resize: vertical; }
+  header nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  header nav[aria-label] { font-size: 1rem; }
+  main label:has(input[type="checkbox"]) { padding-block: .45rem; }
+}
 
 :focus:not(:focus-visible) {
   outline: none !important;
   box-shadow: none !important;
 }
 
-button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible,
-input:focus-visible, textarea:focus-visible {
-  outline: none;
-  box-shadow: none;
+:focus-visible {
+  outline: 3px solid var(--primary-hover);
+  outline-offset: 2px;
 }
 
 button:focus-visible, select:focus-visible, summary:focus-visible {
@@ -142,6 +148,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible {
 }
 
 a:focus-visible {
+  color: var(--foreground);
   background-color: var(--primary-subtle);
   text-decoration: underline;
   text-decoration-thickness: 2px;
@@ -149,6 +156,7 @@ a:focus-visible {
 }
 
 input:not([type="checkbox"]):focus-visible, textarea:focus-visible {
+  color: var(--foreground);
   background-color: var(--primary-subtle);
 }
 

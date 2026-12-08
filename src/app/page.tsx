@@ -7,7 +7,7 @@ import { ResumeGuidance } from "@/components/financial-information/ResumeGuidanc
 export default function Home() {
   return <div className="flex min-h-dvh flex-col bg-background">
     <AppHeader />
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-5 pb-16 pt-16 text-center sm:px-8 sm:pt-24">
+    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center px-5 pb-12 pt-6 text-center sm:px-8 sm:pt-12">
       <svg aria-hidden="true" viewBox="0 0 180 150" className="h-36 w-44 text-primary" fill="none">
         <path d="M32 15h75a12 12 0 0 1 12 12v61a12 12 0 0 1-12 12H70l-23 18v-18H32a12 12 0 0 1-12-12V27a12 12 0 0 1 12-12Z" fill="var(--primary-subtle)" stroke="currentColor" strokeWidth="3" />
         <path d="M45 43h49M45 59h38M45 75h29" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />

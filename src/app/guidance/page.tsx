@@ -1,5 +1,6 @@
 "use client";
 
+import { OfficialDocumentStrip } from "@/components/financial-information/OfficialDocumentStrip";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -108,20 +109,25 @@ function StartForm({ owner }: { owner: string }) {
     </section>}
     {replacement && !current && <button type="button" onClick={() => {setReplacement(undefined);setConsent(false);}}>이전 상담이 종료됐어요. 신규 시작 다시 확인</button>}
     <label className="block font-bold" htmlFor="guidance-question">어떤 금융정보가 궁금하세요?</label>
-    <textarea id="guidance-question" rows={4} maxLength={1500} required disabled={busy} value={question}
+    <textarea id="guidance-question" rows={6} maxLength={1500} required disabled={busy} value={question}
       onChange={event => setQuestion(event.target.value)} aria-describedby="privacy" className="w-full rounded-control border border-border-strong bg-surface p-4" />
-    <p id="privacy" className="text-foreground-muted">질문과 선택한 답변이 공식문서 근거와 함께 외부 AI(OpenAI)에 전달됩니다. 이름·연락처·계좌번호는 입력하지 마세요.</p>
-    <section className="space-y-2 rounded-card bg-surface p-5">
+    <p id="privacy" className="text-foreground-muted">이름·연락처·계좌번호 등 개인정보는 입력하지 마세요.</p>
+    <OfficialDocumentStrip forGuidance />
+    <section aria-labelledby="ai-consent-title" className="space-y-4 rounded-card border border-border bg-surface p-5 sm:p-7">
+      <h2 id="ai-consent-title" className="text-2xl font-bold">상담 시작 전 확인해 주세요</h2>
+      <p>질문과 선택한 답변, 관련 공식문서 근거를 외부 AI(OpenAI)에 보내 설명을 작성해요. AI가 조건이나 예외를 놓칠 수 있으니 공식 원문을 함께 확인해 주세요.</p>
       {usage.isSuccess && <p className="font-bold">오늘 남은 상담 {usage.data.remaining}회</p>}
-      <p>이어서 이용하거나 결과를 저장할 수 있는 기한은 상담을 시작한 날 밤 12시(한국 시간)까지예요. 자정을 넘어 검증을 마친 결과는 완료 후 10분 동안 확인하고 저장할 수 있어요.</p>
+      <p>오늘 밤 12시(한국 시간)까지 이어서 이용하고 저장할 수 있어요. 자정 전에 접수한 답변이 자정 이후에 완성되면 그 결과는 완료 후 10분간 확인하고 저장할 수 있어요.</p>
       <p>시작하면 상담 1회가 차감됩니다. 시작 후 실패하거나 중단해도 복구되지 않아요. 추가질문에 답할 때는 더 차감되지 않아요.</p>
       {usage.isSuccess && !usage.data.canStart && <p>{usage.data.remaining === 0
         ? `오늘 이용량을 모두 사용했어요.${usage.data.nextAvailableAt ? " 다음 이용 가능 시각: " + new Date(usage.data.nextAvailableAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (한국 시간)" : ""}`
         : "현재 AI 상담을 이용할 수 없어요."}</p>}
+      <p>홈에서 진행 중인 상담 한 건을 이어갈 수 있어요. 결과는 직접 저장해야 상담 기록에 남아요. 저장 없이 끝낸 상담은 다시 열 수 없어요.</p>
+      {replacement && confirmed && <p className="font-semibold">지금 새 상담을 시작하면 저장하지 않은 이전 상담은 끝나요.</p>}
       {usage.isError && <p role="alert">남은 횟수를 확인할 수 없어요. <button type="button" onClick={() => void usage.refetch()}>다시 확인</button></p>}
+      <label className="flex min-h-12 cursor-pointer items-center gap-3"><input type="checkbox" checked={consent} disabled={busy}
+        onChange={event => setConsent(event.target.checked)} className="size-5 shrink-0" />외부 AI 이용과 상담 1회 차감에 동의합니다.</label>
     </section>
-    <label className="flex items-start gap-3"><input type="checkbox" checked={consent} disabled={busy}
-      onChange={event => setConsent(event.target.checked)} className="mt-1 size-5" />외부 AI 이용과 상담 1회 차감에 동의합니다.</label>
     {error && <p role="alert" className="text-danger">{error}</p>}
     <button disabled={!allowed || !consent || !question.trim() || busy} className="min-h-12 rounded-control bg-primary px-6 font-bold text-white disabled:opacity-50">
       {busy ? "상담 처리 중…" : "상담 시작하기"}

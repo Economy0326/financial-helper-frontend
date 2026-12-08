@@ -1,17 +1,23 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { OfficialDocumentCard } from "@/components/financial-information/OfficialDocumentCard";
 import { listOfficialDocuments } from "@/lib/api/public-documents";
 
 export default function OfficialDocumentsPage() {
+  return <Suspense fallback={<p role="status">공식문서 목록을 불러오고 있어요.</p>}><Directory /></Suspense>;
+}
+
+function Directory() {
+  const forGuidance = useSearchParams().get("forGuidance") === "true";
   const [input, setInput] = useState("");
   const [filter, setFilter] = useState({ title: "", page: 0 });
   const list = useQuery({
-    queryKey: ["official-documents", filter.title, filter.page],
-    queryFn: ({ signal }) => listOfficialDocuments(filter.title, filter.page, signal),
+    queryKey: ["official-documents", filter.title, filter.page, forGuidance],
+    queryFn: ({ signal }) => listOfficialDocuments(filter.title, filter.page, signal, forGuidance),
     retry: false,
     gcTime: 0,
   });
@@ -25,7 +31,7 @@ export default function OfficialDocumentsPage() {
   return <>
     <AppHeader />
     <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
-      <h1 className="text-3xl font-bold">공식문서</h1>
+      <h1 className="text-3xl font-bold">{forGuidance ? "AI 설명에 이용할 수 있는 공식문서" : "공식문서"}</h1>
       <p className="mt-3 text-foreground-muted">금융도우미가 공식 금융정보 검색과 이용이 허용된 AI 설명에 활용하는 문서입니다. 제목을 선택하면 공식기관 원문이 새 창에서 열립니다.</p>
       <p className="mt-2 text-foreground-muted">등록된 원문은 하루 한 번 확인하며, 정상적으로 처리한 변경 내용을 자동 반영합니다. 마지막 확인일은 원문을 확인한 날짜입니다. 정책의 현재 적용 여부는 공식기관 안내를 확인해 주세요.</p>
       <form role="search" onSubmit={submit} className="my-7">

@@ -21,7 +21,7 @@ export default function GuidanceLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("pageshow", restore);
   }, [client]);
 
-  return <><AppHeader /><main className="mx-auto max-w-2xl space-y-5 px-5 py-10 sm:py-16">
+  return <><AppHeader /><main className="mx-auto max-w-4xl space-y-5 px-5 py-10 sm:py-16">
     {session.isFetching && <p role="status">로그인 상태를 확인하고 있어요.</p>}
     {session.isError ? <p role="alert">로그인 상태를 확인할 수 없어요. <button onClick={() => void session.refetch()}>다시 확인</button></p>
       : session.data?.authenticated && session.data.accountId

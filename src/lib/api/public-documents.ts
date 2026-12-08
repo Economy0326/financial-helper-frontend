@@ -12,8 +12,9 @@ export type OfficialDocument = {
 type DocumentPage = { documents: OfficialDocument[]; page: number; hasNext: boolean };
 export type DocumentHit = { document: OfficialDocument; excerpts: string[] };
 
-export function listOfficialDocuments(title: string, page: number, signal: AbortSignal) {
+export function listOfficialDocuments(title: string, page: number, signal: AbortSignal, forGuidance = false) {
   const params = new URLSearchParams({ title, page: String(page) });
+  if (forGuidance) params.set("forGuidance", "true");
   return apiFetch<DocumentPage>(`/official-documents?${params}`, { cache: "no-store", signal });
 }
 
