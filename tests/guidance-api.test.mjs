@@ -53,6 +53,13 @@ test("guidance writes are bound to the CSRF bootstrap account and only send serv
     await assert.rejects(api.startGuidance("first", "key", "합성 질문"), /계정이 변경/);
     await assert.rejects(api.finishGuidance("first", "session", choices), /계정이 변경/);
     assert.equal(calls.length, 8);
+    await api.recoverableGuidance(new AbortController().signal);
+    await api.findGuidanceStart("second", "pending-key");
+    await assert.rejects(api.findGuidanceStart("first", "pending-key"), /계정이 변경/);
+    assert.deepEqual(calls.slice(8).map(c => c.path), ["/api/v1/guidance/recoverable", "/api/v1/guidance/start-status"]);
+    assert.equal(calls[8].options.body, undefined);
+    assert.deepEqual(JSON.parse(calls[9].options.body), { startKey: "pending-key" });
+    assert.ok(calls.slice(8).every(c => c.options.cache === "no-store"));
   } finally {
     globalThis.fetch = original;
     delete globalThis.document;

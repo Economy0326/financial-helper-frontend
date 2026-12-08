@@ -16,6 +16,7 @@ export type Consultation = {
   state: "INITIAL" | "CHOOSING" | "FOLLOWUP" | "READY" | "FAILED" | "EXPIRED";
   guide: Guide | null;
   questions: Question[];
+  nextChangeAt: string | null;
 };
 
 export function usageQuery(accountId?: string | null) {
@@ -24,6 +25,24 @@ export function usageQuery(accountId?: string | null) {
     queryFn: ({ signal }: { signal: AbortSignal }) => apiFetch<Usage>("/guidance/usage", { cache: "no-store", signal }),
     enabled: !!accountId, retry: false, gcTime: 0,
   };
+}
+
+export type Recoverable = { id: string; day: string; slot: number; nextChangeAt: string; state: "INITIAL" | "CHOOSING" | "FOLLOWUP" | "READY" };
+
+// Recheck against the server instead of expiring a session from the device clock.
+export function recheckDelay(deadline: string) {
+  const remaining = Date.parse(deadline) - Date.now();
+  return remaining > 0 ? remaining + 1 : 60_000;
+}
+
+export function recoverableGuidance(signal: AbortSignal) {
+  return apiFetch<Recoverable[]>("/guidance/recoverable", { cache: "no-store", signal });
+}
+
+export function findGuidanceStart(accountId: string, startKey: string) {
+  return apiFetch<Consultation>("/guidance/start-status", {
+    method: "POST", cache: "no-store", expectedAccountId: accountId, body: { startKey },
+  });
 }
 
 export function startGuidance(accountId: string, startKey: string, question: string) {

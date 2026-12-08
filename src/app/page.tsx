@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { GuidanceEntryButton } from "@/components/financial-information/GuidanceEntryButton";
 
+import { ResumeGuidance } from "@/components/financial-information/ResumeGuidance";
+
 export default function Home() {
   return <div className="flex min-h-dvh flex-col bg-background">
     <AppHeader />
@@ -18,6 +20,7 @@ export default function Home() {
         <Link href="/official-search" className="inline-flex min-h-16 items-center justify-center rounded-control bg-primary px-6 py-3 text-lg font-bold text-primary-foreground hover:bg-primary-hover">공식 금융정보 찾기</Link>
         <GuidanceEntryButton />
       </div>
+      <ResumeGuidance />
     </main>
     <footer className="px-5 pb-8 text-center text-foreground-muted">확인된 범위의 공식 자료를 찾아요.</footer>
   </div>;

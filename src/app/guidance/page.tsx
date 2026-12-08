@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiResponseError } from "@/lib/api/errors";
-import { guidanceError, startGuidance, usageQuery } from "@/lib/api/guidance";
+import { findGuidanceStart, guidanceError, startGuidance, usageQuery } from "@/lib/api/guidance";
 import { useSessionQuery } from "@/lib/query/session";
 
 export default function StartGuidancePage() {
@@ -22,10 +22,42 @@ function StartForm({ owner }: { owner: string }) {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const storageKey = "guidance-start:" + owner;
-  const [recover, setRecover] = useState(() => {
-    try { return !!sessionStorage.getItem(storageKey); } catch { return false; }
+  const [pendingKey, setPendingKey] = useState<string | null>(() => {
+    try { return sessionStorage.getItem(storageKey); } catch { return null; }
   });
-  const allowed = usage.isSuccess && (usage.data.canStart || (recover && usage.data.remaining === 0));
+  const [notFound, setNotFound] = useState(false);
+  const awaitingLookup = !!pendingKey && !notFound;
+  const allowed = usage.data?.canStart && !awaitingLookup;
+
+  function remember(key: string | null) {
+    setPendingKey(key);
+    try {
+      if (key) sessionStorage.setItem(storageKey, key);
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* The same intent stays in memory when browser storage is unavailable. */ }
+  }
+
+  async function lookup() {
+    if (!pendingKey || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const view = await findGuidanceStart(owner, pendingKey);
+      router.replace(`/guidance/${encodeURIComponent(view.id)}`);
+      remember(null);
+    } catch (failure) {
+      if (failure instanceof ApiResponseError && failure.status === 404) {
+        setNotFound(true);
+        setError("아직 접수된 상담이 없어요. 다시 시작하면 같은 요청 번호로 확인합니다.");
+      } else {
+        if (failure instanceof ApiResponseError && failure.status === 410) remember(null);
+        setError(guidanceError(failure));
+      }
+      lock.current = false;
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -35,17 +67,14 @@ function StartForm({ owner }: { owner: string }) {
     setError("");
     try {
       // Only the opaque key survives refresh. The original question stays in memory.
-      const key = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
-      sessionStorage.setItem(storageKey, key);
-      setRecover(true);
+      const key = pendingKey ?? crypto.randomUUID();
+      remember(key);
       const view = await startGuidance(owner, key, question.trim());
       router.replace(`/guidance/${encodeURIComponent(view.id)}`);
-      sessionStorage.removeItem(storageKey);
+      remember(null);
     } catch (failure) {
-      if (failure instanceof ApiResponseError && [400, 429].includes(failure.status)) {
-        sessionStorage.removeItem(storageKey);
-        setRecover(false);
-      }
+      setNotFound(failure instanceof ApiResponseError && failure.status === 400);
+      if (failure instanceof ApiResponseError && failure.status === 410) remember(null);
       setError(guidanceError(failure));
       lock.current = false;
       setBusy(false);
@@ -56,6 +85,8 @@ function StartForm({ owner }: { owner: string }) {
 
   return <form onSubmit={submit} className="space-y-5">
     <h1 className="text-3xl font-bold">AI에게 쉽게 설명받기</h1>
+    {pendingKey && !busy && <button type="button" className="min-h-12 rounded-control border px-5"
+      onClick={() => void lookup()}>이전 시작 요청 확인 · 추가 차감 없음</button>}
     <label className="block font-bold" htmlFor="guidance-question">어떤 금융정보가 궁금하세요?</label>
     <textarea id="guidance-question" rows={4} maxLength={1500} required disabled={busy} value={question}
       onChange={event => setQuestion(event.target.value)} aria-describedby="privacy" className="w-full rounded-control border border-border-strong bg-surface p-4" />
@@ -68,12 +99,11 @@ function StartForm({ owner }: { owner: string }) {
         : "현재 AI 상담을 이용할 수 없어요."}</p>}
       {usage.isError && <p role="alert">남은 횟수를 확인할 수 없어요. <button type="button" onClick={() => void usage.refetch()}>다시 확인</button></p>}
     </section>
-    {recover && !busy && <p>앞서 시작 요청을 보냈어요. 같은 질문을 입력하고 다시 확인하면 중복 차감 없이 이어집니다.</p>}
     <label className="flex items-start gap-3"><input type="checkbox" checked={consent} disabled={busy}
       onChange={event => setConsent(event.target.checked)} className="mt-1 size-5" />외부 AI 이용과 상담 1회 차감에 동의합니다.</label>
     {error && <p role="alert" className="text-danger">{error}</p>}
     <button disabled={!allowed || !consent || !question.trim() || busy} className="min-h-12 rounded-control bg-primary px-6 font-bold text-white disabled:opacity-50">
-      {busy ? "상담 처리 중…" : recover ? "기존 시작 요청 확인" : "상담 시작하기"}
+      {busy ? "상담 처리 중…" : "상담 시작하기"}
     </button>
   </form>;
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { finishGuidance, guidanceError, readGuidance, type Choice } from "@/lib/api/guidance";
+import { finishGuidance, guidanceError, readGuidance, recheckDelay, type Choice } from "@/lib/api/guidance";
 import { useSessionQuery } from "@/lib/query/session";
 import { GuidanceQuestions } from "./GuidanceQuestions";
 import { FinancialGuide } from "./FinancialGuide";
@@ -20,8 +20,12 @@ export function GuidanceSession({ id, result = false }: { id: string; result?: b
     queryKey: ["guidance-view", owner, id, result],
     queryFn: ({ signal }) => readGuidance(id, signal),
     enabled: !!owner, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always",
-    refetchInterval: q => q.state.status === "success" &&
-      (q.state.data?.state === "INITIAL" || q.state.data?.state === "FOLLOWUP") ? 2000 : false,
+    refetchInterval: q => {
+      const data = q.state.data;
+      if (!data || q.state.status !== "success") return false;
+      if (data.state === "INITIAL" || data.state === "FOLLOWUP") return 2000;
+      return data.nextChangeAt ? recheckDelay(data.nextChangeAt) : false;
+    },
   });
   const path = `/guidance/${encodeURIComponent(id)}`;
   async function finish(choices: Choice[] | null) {
