@@ -9,6 +9,10 @@ import { apiFetch } from "@/lib/api/client";
 import { ApiResponseError } from "@/lib/api/errors";
 
 const endpoint = "/source-review/managed-documents";
+function isPolicyBriefing(url: string) {
+  try { return new URL(url).hostname === "m.korea.kr"; }
+  catch { return false; }
+}
 type Doc = {
   attachmentUrl: string | null;
   id: string; revision: number; enabled: boolean; url: string; title: string | null;
@@ -24,6 +28,8 @@ const errors: Record<string,string> = {
   SOURCE_USAGE_DECISION_INVALID:"확인한 이용 조건이나 허락서 번호를 입력해 주세요.",
   DOCUMENT_BOARD_URL_REQUIRED:"금융위원회 보도자료 또는 고시 게시물의 공식 URL을 입력해 주세요.",
   DOCUMENT_ATTACHMENT_REVIEW_REQUIRED:"첨부파일의 연결, 파일 변경 여부와 추출 구조를 확인하고 다시 검토해 주세요.",
+  DOCUMENT_SYNDICATION_REVIEW_REQUIRED:"정책브리핑 판본의 작성기관과 본문 이용 조건을 다시 확인해 주세요.",
+  DOCUMENT_SYNDICATED_DUPLICATE:"다른 공식 출처의 동일 자료가 이미 등록되어 있습니다. 이용할 판본을 확인해 주세요.",
   DOCUMENT_ATTACHMENT_ALREADY_REGISTERED:"같은 PDF 파일이 다른 게시물에 등록되어 있습니다.",
   DOCUMENT_BUSY:"이미 처리 중이에요.", DOCUMENT_PROCESS_INTERRUPTED:"이전 처리가 중단되어 재처리가 필요해요.",
   DOCUMENT_PUBLICATION_FAILED:"검색 반영에 실패했어요. 로컬 검색 서비스 상태를 확인한 뒤 다시 시도해 주세요.",
@@ -112,8 +118,8 @@ function Inventory({owner}:{owner:string}) {
       <legend className="text-xl font-bold">공식문서 등록</legend>
       <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
         aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);setPdfMode(false);setAttachment(null);}}/></label>
-      <p id="official-url-help">금융위원회 공식문서만 등록할 수 있습니다.</p>
-      {url.trim() && <label className="block">등록할 원문<select className={input} value={pdfMode?"pdf":"html"}
+      <p id="official-url-help">금융위원회 공식 게시물 또는 정책브리핑 모바일에 전재된 금융위원회 보도자료 URL을 입력해 주세요. 정책브리핑은 공공누리 제1유형이 표시된 본문 텍스트를 등록합니다.</p>
+      {url.trim() && !isPolicyBriefing(url) && <label className="block">등록할 원문<select className={input} value={pdfMode?"pdf":"html"}
         onChange={e=>{setPdfMode(e.target.value==="pdf");setAttachment(null);setConfirmed(false);}}>
         <option value="html">게시물 본문</option><option value="pdf">게시물의 PDF 첨부파일</option></select></label>}
       <label className="block">이용 근거 URL<input className={input} required type="url" placeholder="https://" value={basisUrl}
@@ -173,7 +179,7 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
       <label className="block"><input type="checkbox" checked={storage} onChange={e=>setStorage(e.target.checked)}/> 본문 저장·추출·검토 허용 확인</label>
       <label className="block"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> 개인정보 검토 완료</label>
       <label className="block"><input type="checkbox" checked={third} onChange={e=>setThird(e.target.checked)}/> 제3자 권리 검토 완료</label>
-      {(doc.attachmentUrl || !doc.documentId) && <><button type="button" className={button} onClick={()=>{setReviewPdf(!reviewPdf);setAttachment(null);setStorage(false);setThird(false);setPrivacy(false);}}>
+      {!isPolicyBriefing(doc.url) && (doc.attachmentUrl || !doc.documentId) && <><button type="button" className={button} onClick={()=>{setReviewPdf(!reviewPdf);setAttachment(null);setStorage(false);setThird(false);setPrivacy(false);}}>
         {reviewPdf?"파일 선택 취소":"첨부 PDF 다시 검토"}</button>
         {reviewPdf && <AttachmentReview owner={owner} page={doc.url} basis={basis} reason={reason} onSelect={file=>{setAttachment(file);setStorage(false);setThird(false);setPrivacy(false);}}/>}
         {attachment && <p role="status">검토한 PDF를 선택했습니다.</p>}</>}

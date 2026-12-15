@@ -1,5 +1,6 @@
 import type { OfficialDocument } from "@/lib/api/public-documents";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
+import { PolicyBriefingCredit } from "./PolicyBriefingCredit";
 
 export function OfficialDocumentCard({ document, excerpts = [] }: { document: OfficialDocument; excerpts?: string[] }) {
   const href = safeOfficialLink(document.url);
@@ -13,6 +14,7 @@ export function OfficialDocumentCard({ document, excerpts = [] }: { document: Of
         {document.title}<span aria-hidden="true"> ↗</span><span className="sr-only"> (공식기관 원문, 새 창)</span>
       </a> : document.title}
     </h2>
+    <PolicyBriefingCredit url={href} />
     {excerpts.length > 0 && <details className="mt-3">
       <summary className="cursor-pointer py-2 font-semibold">관련 원문 발췌 {excerpts.length}개</summary>
       {excerpts.map((text, index) => <blockquote key={index} className="mt-3 whitespace-pre-wrap border-l-2 border-primary pl-4 leading-relaxed">{text}</blockquote>)}

@@ -1,5 +1,6 @@
 import type { Guide } from "@/lib/api/guidance";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
+import { PolicyBriefingCredit } from "./PolicyBriefingCredit";
 
 export function FinancialGuide({ guide, printing = false }: { guide: Guide; printing?: boolean }) {
   return <article className="space-y-5">
@@ -23,6 +24,7 @@ export function FinancialGuide({ guide, printing = false }: { guide: Guide; prin
           return <div key={j} className="my-3 border-l-2 border-primary pl-3">
             <p>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline">{cite.title} (새 창)</a> : cite.title} · 판본 {cite.version}</p>
             <blockquote className="mt-1 whitespace-pre-wrap">{cite.quote}</blockquote>
+            <PolicyBriefingCredit url={href} />
           </div>;
         })}
       </details>
