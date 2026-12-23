@@ -8,6 +8,7 @@ import { ApiResponseError } from "@/lib/api/errors";
 import { deleteSavedGuide, endGuidance, guidanceError, listGuides, readSavedGuide, saveGuide } from "@/lib/api/guidance";
 import { useSessionQuery } from "@/lib/query/session";
 import { FinancialGuide } from "./FinancialGuide";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 const button = "rounded-control border border-border-strong px-4 py-3 font-semibold disabled:opacity-50";
 const listPath = "/guidance/reports";
@@ -34,9 +35,9 @@ export function SaveGuideButton({ owner, id }: { owner: string; id: string }) {
   return <div className="space-y-2 pt-4 print:hidden">
     <button className={button} disabled={action.isPending} onClick={() => action.mutate(true)}>상담 기록에 저장하기</button>
     <button className={button} disabled={action.isPending} onClick={() => setConfirm(true)}>저장하지 않고 상담 끝내기</button>
-    {confirm && <section><p>끝내면 이 상담을 다시 이어가거나 저장할 수 없어요.</p>
-      <button className={button} disabled={action.isPending} onClick={() => action.mutate(false)}>저장하지 않고 끝내기 확인</button>
-      <button className={button} onClick={() => setConfirm(false)}>취소</button></section>}
+    {confirm && <ConfirmDialog title="상담을 끝낼까요?" description="끝내면 이 상담을 다시 이어가거나 저장할 수 없어요."
+      confirmLabel="저장하지 않고 끝내기" onCancel={() => setConfirm(false)}
+      onConfirm={() => { setConfirm(false); if (!action.isPending) action.mutate(false); }} />}
     {action.isError && <p role="alert">{reportError(action.error)}</p>}
   </div>;
 }

@@ -219,7 +219,15 @@ export async function apiFetch<T>(
 
   const { expectedAccountId, ...fetchOptions } = options;
   const headers = new Headers(options.headers);
-  const signal = options.signal ? AbortSignal.any([accountRequests.signal, options.signal]) : accountRequests.signal;
+  const signals = [accountRequests.signal];
+  if (options.signal) signals.push(options.signal);
+  // Bound the browser wait, including reading the response body. The server owns
+  // admission and recovery. Aborting a fetch must never replay a mutation.
+  if (path === "/session" || path === "/guidance" || path.startsWith("/guidance/")) {
+    const generating = method === "POST" && (path === "/guidance" || path.endsWith("/answers"));
+    signals.push(AbortSignal.timeout(generating ? 120_000 : 20_000));
+  }
+  const signal = AbortSignal.any(signals);
 
   if (
     path === "/session" &&

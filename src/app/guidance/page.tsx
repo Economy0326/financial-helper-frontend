@@ -1,6 +1,7 @@
 "use client";
 
 import { OfficialDocumentStrip } from "@/components/financial-information/OfficialDocumentStrip";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,6 @@ function StartForm({ owner }: { owner: string }) {
   const [replacement, setReplacement] = useState<Pick<Recoverable, "id" | "state">>();
   const current = recovery.data;
   const processing = current?.state === "INITIAL" || current?.state === "FOLLOWUP";
-  const confirmed = current ? replacement?.id === current.id && replacement.state === current.state : !replacement;
   const [question, setQuestion] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +33,7 @@ function StartForm({ owner }: { owner: string }) {
   });
   const [notFound, setNotFound] = useState(false);
   const awaitingLookup = !!pendingKey && !notFound;
-  const allowed = usage.data?.canStart && recovery.isSuccess && confirmed && !processing && !awaitingLookup;
+  const allowed = usage.data?.canStart && recovery.isSuccess && !processing && !awaitingLookup;
 
   function remember(key: string | null) {
     setPendingKey(key);
@@ -65,9 +65,20 @@ function StartForm({ owner }: { owner: string }) {
     }
   }
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
     if (!allowed || !consent || !question.trim() || lock.current) return;
+    if (current) setReplacement({ id: current.id, state: current.state });
+    else void start();
+  }
+
+  async function start(previous?: Pick<Recoverable, "id" | "state">) {
+    setReplacement(undefined);
+    if (!allowed || !consent || !question.trim() || lock.current) return;
+    if (previous?.id !== current?.id || previous?.state !== current?.state) {
+      setError("상담 상태가 바뀌었어요. 현재 상담을 다시 확인해 주세요.");
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setError("");
@@ -75,7 +86,7 @@ function StartForm({ owner }: { owner: string }) {
       // Only the opaque key survives refresh. The original question stays in memory.
       const key = pendingKey ?? crypto.randomUUID();
       remember(key);
-      const view = await startGuidance(owner, key, question.trim(), replacement);
+      const view = await startGuidance(owner, key, question.trim(), previous);
       router.replace(`/guidance/${encodeURIComponent(view.id)}`);
       remember(null);
     } catch (failure) {
@@ -99,15 +110,16 @@ function StartForm({ owner }: { owner: string }) {
     {pendingKey && !busy && <button type="button" className="min-h-12 rounded-control border px-5"
       onClick={() => void lookup()}>이전 시작 요청 확인 · 추가 차감 없음</button>}
     {recovery.isError && <button type="button" onClick={() => void recovery.refetch()}>이전 상담 상태 다시 확인</button>}
-    {current && !confirmed && <section aria-label="이전 상담" className="space-y-3 rounded-card bg-surface p-5">
+    {current && <section aria-label="이전 상담" className="space-y-3 rounded-card bg-surface p-5">
       <p>{processing ? "이전 상담을 처리하고 있어요. 완료 후 새 상담을 시작할 수 있어요." : "새 상담이 접수되면 저장하지 않은 이전 상담은 끝나고 오늘 이용 횟수가 1회 차감돼요."}</p>
       <div className="flex flex-wrap gap-4">
         <button type="button" onClick={() => router.push("/guidance/"+current.id+(["READY","FALLBACK"].includes(current.state)?"/result":""))}>이전 상담 이어서 하기</button>
-        {!processing && <button type="button" disabled={!usage.data?.canStart} onClick={() => {setReplacement({ id: current.id, state: current.state }); setConsent(false);}}>새로운 상담 시작하기</button>}
         <button type="button" onClick={() => router.push("/")}>취소</button>
       </div>
     </section>}
-    {replacement && !current && <button type="button" onClick={() => {setReplacement(undefined);setConsent(false);}}>이전 상담이 종료됐어요. 신규 시작 다시 확인</button>}
+    {replacement && <ConfirmDialog title="새로운 상담을 시작할까요?"
+      description="저장하지 않은 기존 상담은 더 이상 이어갈 수 없습니다. 필요한 내용은 기존 상담에서 먼저 저장해 주세요."
+      confirmLabel="새 상담 시작" onCancel={() => setReplacement(undefined)} onConfirm={() => void start(replacement)} />}
     <label className="block font-bold" htmlFor="guidance-question">어떤 금융정보가 궁금하세요?</label>
     <textarea id="guidance-question" rows={6} maxLength={1500} required disabled={busy} value={question}
       onChange={event => setQuestion(event.target.value)} aria-describedby="privacy" className="w-full rounded-control border border-border-strong bg-surface p-4" />
@@ -123,7 +135,6 @@ function StartForm({ owner }: { owner: string }) {
         ? `오늘 이용량을 모두 사용했어요.${usage.data.nextAvailableAt ? " 다음 이용 가능 시각: " + new Date(usage.data.nextAvailableAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) + " (한국 시간)" : ""}`
         : "현재 AI 상담을 이용할 수 없어요."}</p>}
       <p>홈에서 진행 중인 상담 한 건을 이어갈 수 있어요. 결과는 직접 저장해야 상담 기록에 남아요. 저장 없이 끝낸 상담은 다시 열 수 없어요.</p>
-      {replacement && confirmed && <p className="font-semibold">지금 새 상담을 시작하면 저장하지 않은 이전 상담은 끝나요.</p>}
       {usage.isError && <p role="alert">남은 횟수를 확인할 수 없어요. <button type="button" onClick={() => void usage.refetch()}>다시 확인</button></p>}
       <label className="flex min-h-12 cursor-pointer items-center gap-3"><input type="checkbox" checked={consent} disabled={busy}
         onChange={event => setConsent(event.target.checked)} className="size-5 shrink-0" />외부 AI 이용과 상담 1회 차감에 동의합니다.</label>

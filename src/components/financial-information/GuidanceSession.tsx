@@ -45,6 +45,7 @@ export function GuidanceSession({ id, result = false }: { id: string; result?: b
   }
   if (view.isError) return <div role="alert">{guidanceError(view.error)} <button className="underline" onClick={() => void view.refetch()}>상태 다시 확인</button></div>;
   const data = view.data;
+  if (view.isPaused) return <p role="status">연결이 끊겼어요. 다시 연결하면 상담 상태를 확인할 수 있어요.</p>;
   if (!data || data.state === "INITIAL" || data.state === "FOLLOWUP") return <p role="status">상담을 확인하고 있어요.</p>;
   if ((data.state === "READY" || data.state === "FALLBACK") && data.guide) {
     if (result) return view.isFetching ? <p role="status">공식 근거를 다시 확인하고 있어요.</p> :

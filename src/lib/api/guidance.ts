@@ -4,7 +4,10 @@ import { ApiResponseError } from "./errors";
 export type Usage = { remaining: number; canStart: boolean; nextAvailableAt: string | null };
 export type Choice = { questionId: string; optionId: string };
 export type Question = { id: string; prompt: string; options: { id: string; label: string }[] };
-type Citation = { title: string; version: number; url: string; quote: string };
+type Citation = {
+  documentId: string; title: string; version: number; url: string; quote: string;
+  organization?: string | null; published?: string | null;
+};
 type Block = { citations: Citation[] } & (
   | { kind: "PARAGRAPH" | "NOTICE"; text: string }
   | { kind: "LIST" | "STEPS"; items: string[] }

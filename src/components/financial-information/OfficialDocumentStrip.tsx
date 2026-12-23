@@ -59,7 +59,7 @@ export function OfficialDocumentStrip({ forGuidance = false }: { forGuidance?: b
         {list.data.documents.map(doc => {
           const href = safeOfficialLink(doc.url);
           return <li key={doc.id} className="relative w-64 max-w-[85%] shrink-0 rounded-control border border-border bg-surface p-3">
-            <p className="text-sm text-foreground-muted">{doc.organization}</p>
+            <p className="text-sm text-foreground-muted">{doc.organization} · 게시일 {doc.published || "미확인"}</p>
             {href ? <a draggable={false} href={href} target="_blank" rel="noopener noreferrer"
               className="block py-2 font-bold text-primary underline">{doc.title}<span aria-hidden="true"> ↗</span><span className="sr-only"> (공식 원문, 새 창)</span></a> : doc.title}
           </li>;
