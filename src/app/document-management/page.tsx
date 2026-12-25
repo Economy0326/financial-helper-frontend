@@ -1,8 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
+import { Toast } from "@/components/ui/Toast";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { useSessionQuery } from "@/lib/query/session";
 import { apiFetch } from "@/lib/api/client";
@@ -20,6 +23,7 @@ function isPolicyBriefing(url: string) {
 type Doc = {
   attachmentUrl: string | null;
   id: string; revision: number; enabled: boolean; url: string; title: string | null;
+  organization: string | null; published: string | null;
   documentId: string | null; version: number | null; checkedAt: string | null; changedAt: string | null;
   reviewId: string | null; decision: string | null; scopes: string | null; basisUrl: string | null;
   standing: boolean; reactivating: boolean; held: boolean; retryPaused: boolean; searchable: boolean; operation: string | null; error: string | null;
@@ -115,6 +119,7 @@ export default function DocumentManagementPage() {
 }
 
 function Inventory({owner}:{owner:string}) {
+  const [notice,setNotice]=useState("");
   const [page,setPage]=useState(0);
   const [inactive,setInactive]=useState(false);
   const [url,setUrl]=useState("");
@@ -129,13 +134,14 @@ function Inventory({owner}:{owner:string}) {
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
   const ready=confirmed && !!url.trim() && !!basisUrl.trim() && !!reason.trim() && (!pdfMode || !!attachment) && (!isPolicyNews(url) || !!newsDigest);
+  const submitting=useRef(false);
   const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,
     body:{url:url.trim(),rightsConfirmed:confirmed,basisUrl:basisUrl.trim(),reason:reason.trim(),attachment,reviewedBodySha256:newsDigest || null}}),
     onSuccess:()=>{setUrl("");setBasisUrl("");setReason("");setConfirmed(false);setPdfMode(false);setAttachment(null);setNewsDigest("");setInactive(false);setPage(0);},
-    onSettled:()=>list.refetch(),retry:false});
+    onSettled:async()=>{try {await list.refetch();} finally {submitting.current=false;}},retry:false});
   if(list.isError) return <p role="alert">{message(list.error)} <button className={button} onClick={()=>void list.refetch()}>다시 확인</button></p>;
   if(!list.data) return <p role="status">문서 목록 확인 중…</p>;
-  return <><form className="space-y-3 rounded-card bg-surface p-5" onSubmit={(e:FormEvent)=>{e.preventDefault();if(ready && !create.isPending)create.mutate();}}>
+  return <><Toast message={notice} onClose={()=>setNotice("")}/><form className="space-y-3 rounded-card bg-surface p-5" onSubmit={(e:FormEvent)=>{e.preventDefault();if(ready && !submitting.current){submitting.current=true;create.mutate();}}}>
     <fieldset disabled={create.isPending} className="space-y-3">
       <legend className="text-xl font-bold">공식문서 등록</legend>
       <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
@@ -159,18 +165,18 @@ function Inventory({owner}:{owner:string}) {
       <button className={button} disabled={!ready || create.isPending}>문서 등록하기</button>
     </fieldset>
     {create.isPending && <p role="status">원문을 수집하고 검색에 반영하고 있어요.</p>}
-    {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">문서를 등록하고 검색에 반영했어요.</p>}
+    {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">등록 처리가 끝났습니다. 아래 목록에서 판본과 검색 반영 상태를 확인해 주세요.</p>}
   </form><label className="block"><input type="checkbox" checked={inactive}
     onChange={event=>{setPage(0);setInactive(event.target.checked);}}/> 비활성·재활성 검토 중인 문서만 보기</label>
   <button className={button} onClick={()=>void list.refetch()}>목록 새로 확인</button>
   {!list.data.items.length && <p>등록 후보가 없어요.</p>}
-  {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} refresh={()=>list.refetch()}/>)}
+  {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} notify={setNotice} refresh={()=>list.refetch()}/>)}
   <nav className="flex gap-4" aria-label="문서 목록 페이지">
     {page>0 && <button className={button} onClick={()=>setPage(page-1)}>이전 페이지</button>}
     {list.data.hasNext && <button className={button} onClick={()=>setPage(page+1)}>다음 페이지</button>}</nav></>;
 }
 
-function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Promise<unknown>}) {
+function DocumentCard({doc,owner,refresh,notify}:{doc:Doc;owner:string;notify:(message:string)=>void;refresh:()=>Promise<unknown>}) {
   const [future,setFuture]=useState(false);
   const [basis,setBasis]=useState(doc.basisUrl ?? "");
   const [reason,setReason]=useState("");
@@ -179,16 +185,29 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
   const [reviewPdf,setReviewPdf]=useState(false);
   const [newsDigest,setNewsDigest]=useState("");
   const [attachment,setAttachment]=useState<Attachment|null>(null);
+  const [confirm,setConfirm]=useState<"allow"|"hold"|"publish"|"disable"|null>(null);
+  const sending=useRef(false);
   const mutation=useMutation({retry:false,mutationFn:({action,fields}:{action:string;fields:object})=>
     apiFetch<void>(endpoint+"/"+doc.id+"/"+action,{method:"POST",expectedAccountId:owner,body:{revision:doc.revision,...fields}}),
-    onSettled:()=>refresh()});
-  const send=(action:string,fields:object={})=>mutation.mutate({action,fields});
+    onSuccess:(_,request)=>notify(({
+      collect:"원문 확인을 마쳤습니다.", rights:"판본의 이용 조건을 갱신했습니다.", publish:"공개 검색에 반영했습니다.",
+      disable:"문서를 비활성화했습니다.", reactivate:"재활성 검토를 시작했습니다.",
+    } as Record<string,string>)[request.action]),
+    onSettled:async()=>{try {await refresh();} finally {sending.current=false;}}});
+  const send=(action:string,fields:object={})=>{
+    if(sending.current) return;
+    sending.current=true;
+    mutation.mutate({action,fields});
+  };
   const reviewed=privacy && third && storage && basis.trim().startsWith("https://") && !!reason.trim();
+  const officialUrl=safeOfficialLink(doc.url);
   const busy=mutation.isPending || !!doc.operation;
   const rights=(decision:"ALLOWED"|"HOLD")=>send("rights",{documentId:doc.documentId,reviewId:doc.reviewId,basisUrl:basis,reason,futureVersions:decision==="ALLOWED" && future,
     scopes:decision==="ALLOWED"?["STORE","EXTRACT","REVIEW",...scopes]:[],privacyReviewed:privacy,thirdPartyReviewed:third,decision});
   return <section className="space-y-3 rounded-card border border-border bg-surface p-5">
-    <h2 className="text-xl font-bold">{doc.title ?? "등록 후보"}</h2><p className="break-all">{doc.url}</p>
+    <h2 className="text-xl font-bold">{doc.title ?? "등록 후보"}</h2>
+    <p>{doc.organization ?? "발행기관 미확인"} · {doc.published ?? "게시일 미확인"}</p>
+    {officialUrl && <a className="break-all text-primary underline" href={officialUrl} target="_blank" rel="noopener noreferrer">공식 원문 열기 (새 창)</a>}
     <p>{!doc.enabled?"비활성":doc.reactivating?"재활성 검토 중":doc.operation==="COLLECT"?"수집 중":doc.operation==="PUBLISH"?"검색 반영 중":doc.version?"판본 "+doc.version:"수집 전"} · {doc.searchable?"공개 검색 반영됨":doc.held || doc.decision==="HOLD" || doc.decision==="REJECTED"?"검색 보류":"공개 검색 미반영"}</p>
     <p>마지막 정상 원문 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
     <p>이용조건 {doc.decision==="ALLOWED"?"허용":doc.decision==="HOLD"?"보류":doc.decision==="REJECTED"?"불가":"미검토"}
@@ -216,12 +235,17 @@ function DocumentCard({doc,owner,refresh}:{doc:Doc;owner:string;refresh:()=>Prom
           onChange={e=>setScopes(e.target.checked?[...scopes,key]:scopes.filter(s=>s!==key))}/> {label}</label>)}</fieldset>
         {!doc.attachmentUrl && <label className="block"><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>
           이용 근거가 이 URL의 후속 텍스트 판본에도 동일하게 적용됨을 확인했습니다</label>}
-        <button className={button} disabled={busy || !reviewed} onClick={()=>rights("ALLOWED")}>선택한 이용 범위 승인</button>
-        <button className={button} disabled={mutation.isPending || !basis || !reason.trim()} onClick={()=>{if(window.confirm("이 판본의 이용을 보류할까요?"))rights("HOLD");}}>이용권 철회·보류</button>
+        <button className={button} disabled={busy || !reviewed} onClick={()=>setConfirm("allow")}>선택한 이용 범위 승인</button>
+        <button className={button} disabled={mutation.isPending || !basis || !reason.trim()} onClick={()=>setConfirm("hold")}>이용권 철회·보류</button>
         <button className={button} disabled={busy || doc.decision!=="ALLOWED" || !doc.scopes?.split(",").includes("SEARCH")}
-          onClick={()=>send("publish")}>공개 검색에 반영</button></>}
-      <button className={button} disabled={mutation.isPending} onClick={()=>{if(window.confirm("문서를 비활성화하고 공개 검색에서 제외할까요?"))send("disable");}}>문서 비활성화</button></div>
+          onClick={()=>setConfirm("publish")}>공개 검색에 반영</button></>}
+      <button className={button} disabled={mutation.isPending} onClick={()=>setConfirm("disable")}>문서 비활성화</button></div>
     </details>}
+    {confirm && <ConfirmDialog title={{allow:"선택한 이용 범위를 승인할까요?",hold:"이 판본의 이용을 보류할까요?",publish:"공개 검색에 반영할까요?",disable:"문서를 비활성화할까요?"}[confirm]}
+      description={confirm==="disable" || confirm==="hold" ? "공개 검색과 새로운 상담 근거에서 제외합니다." : "이 판본에 대해 검토한 이용 조건과 검색 반영 범위를 확인해 주세요."}
+      confirmLabel={{allow:"이용 승인",hold:"이용 보류",publish:"검색 반영",disable:"비활성화"}[confirm]} onCancel={()=>setConfirm(null)}
+      onConfirm={()=>{setConfirm(null);if(confirm==="hold" || confirm==="allow")rights(confirm==="hold"?"HOLD":"ALLOWED");else send(confirm);}}/>}
+    {mutation.isPending && <p role="status">문서 상태를 갱신하고 있어요.</p>}
     {mutation.isError && <p role="alert">{message(mutation.error)}</p>}
   </section>;
 }
