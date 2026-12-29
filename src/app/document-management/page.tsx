@@ -87,7 +87,7 @@ function PolicyNewsReview({owner,url,basis,reason,onConfirm}:{owner:string;url:s
       <p className="max-h-80 overflow-auto whitespace-pre-wrap" tabIndex={0}>{preview.data.text}</p>
       <a className="underline" href={preview.data.basisUrl} target="_blank" rel="noopener noreferrer">정책브리핑 원문과 비교하기</a>
       <p>제외할 그림과 캡션은 {preview.data.excludedFigures}개입니다. 그림에만 있는 조건이나 절차가 있으면 등록을 보류해 주세요.</p>
-      <button type="button" className={button} onClick={()=>onConfirm(preview.data.reviewedBodySha256, preview.data.reviewedEditionSha256)}>이 본문만으로 조건과 절차가 온전함을 확인했습니다</button></>}
+      <button type="button" className={button} onClick={()=>onConfirm(preview.data.reviewedBodySha256, preview.data.reviewedEditionSha256)}>미리보기에 원문의 적용 범위와 단서가 보존되었음을 확인했습니다</button></>}
   </div>;
 }
 
