@@ -16,8 +16,18 @@ function isPolicyNews(url: string) {
   try { const page=new URL(url); return page.origin==="https://www.korea.kr" && page.pathname==="/news/policyNewsView.do" && /^\?newsId=\d{9}$/.test(page.search) && !page.hash && !page.username && !page.password; }
   catch { return false; }
 }
+function registrationUrl(raw: string) {
+  try {
+    const url = new URL(raw.trim());
+    for (const key of ["utm_source","utm_medium","utm_campaign","utm_content","utm_term","gclid","fbclid"])
+      url.searchParams.delete(key);
+    return url.href;
+  } catch { return raw.trim(); }
+}
 function isPolicyBriefing(url: string) {
-  try { return new URL(url).hostname === "m.korea.kr" || isPolicyNews(url); }
+  try { const page = new URL(url);
+    return isPolicyNews(url) || (page.origin === "https://m.korea.kr" && page.pathname === "/briefing/pressReleaseView.do"
+      && /^\?newsId=\d{9}$/.test(page.search) && !page.hash && !page.username && !page.password); }
   catch { return false; }
 }
 type Doc = {
@@ -30,6 +40,8 @@ type Doc = {
 };
 const errors: Record<string,string> = {
   DOCUMENT_STATE_CHANGED:"다른 작업으로 상태가 바뀌었어요. 새 상태에서 다시 확인해 주세요.",
+  CONSULTATION_SENSITIVE_INPUT:"민감정보 검사에서 보류됐습니다. 원문을 확인해 주세요.",
+  SOURCE_DOCUMENT_VERSION_CHANGED:"미리보기 이후 판본이 바뀌었습니다. 새 원문을 다시 확인해 주세요.",
   SOURCE_TEXT_REVIEW_REQUIRED:"개인정보·제3자 권리와 본문 저장·추출 근거를 확인해 주세요.",
   DOCUMENT_SERVICE_RIGHTS_REQUIRED:"이 문서의 이용 조건과 제3자 권리를 확인해 주세요.",
   DOCUMENT_ALREADY_MANAGED:"이미 관리 중인 문서입니다. 목록에서 현재 판본과 이용 조건을 확인해 주세요.",
@@ -60,20 +72,22 @@ const input="block w-full rounded-control border border-border-strong bg-surface
 const purposes={SEARCH:"로컬 검색",EXCERPT:"사용자 원문 발췌",EXTERNAL_AI:"외부 AI 전송"};
 const date=(value:string|null)=>value ? new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) : "기록 없음";
 
-function PolicyNewsReview({owner,url,basis,reason,onConfirm}:{owner:string;url:string;basis:string;reason:string;onConfirm:(digest:string)=>void}) {
+function PolicyNewsReview({owner,url,basis,reason,onConfirm}:{owner:string;url:string;basis?:string;reason?:string;onConfirm:(digest:string, edition?:string)=>void}) {
   const [requested,setRequested]=useState(false);
   const preview=useQuery({queryKey:["policy-news-review",owner,url,basis,reason],enabled:requested,retry:false,gcTime:0,
-    staleTime:Infinity,queryFn:({signal})=>apiFetch<{text:string;excludedFigures:number;reviewedBodySha256:string}>(endpoint+"/policy-news/preview",
+    staleTime:Infinity,queryFn:({signal})=>apiFetch<{text:string;excludedFigures:number;reviewedBodySha256:string;reviewedEditionSha256:string;title:string;published:string;organization:string;basisUrl:string;reason:string}>(endpoint+"/policy-news/preview",
       {method:"POST",expectedAccountId:owner,signal,body:{url,basisUrl:basis,reason,inspectionConfirmed:true}})});
   return <div className="space-y-2">
-    <button className={button} type="button" disabled={!basis.trim() || !reason.trim() || preview.isFetching}
-      onClick={()=>{onConfirm("");if(requested)void preview.refetch();else setRequested(true);}}>이용 근거를 확인하고 등록할 본문 보기</button>
+    <button className={button} type="button" disabled={(basis !== undefined && (!basis.trim() || !reason?.trim())) || preview.isFetching}
+      onClick={()=>{onConfirm("");if(requested)void preview.refetch();else setRequested(true);}}>원문의 이용 조건과 본문 확인</button>
     {preview.isFetching && <p role="status">본문을 확인하고 있어요.</p>}
     {preview.isError && <p role="alert">{message(preview.error)}</p>}
-    {preview.isSuccess && !preview.isFetching && <><p className="max-h-80 overflow-auto whitespace-pre-wrap" tabIndex={0}>{preview.data.text}</p>
-      <a className="underline" href={url} target="_blank" rel="noopener noreferrer">정책브리핑 원문과 비교하기</a>
+    {preview.isSuccess && !preview.isFetching && <><p>{preview.data.title} · {preview.data.organization} · {preview.data.published}</p>
+      <p>이용 근거 · {preview.data.reason}</p>
+      <p className="max-h-80 overflow-auto whitespace-pre-wrap" tabIndex={0}>{preview.data.text}</p>
+      <a className="underline" href={preview.data.basisUrl} target="_blank" rel="noopener noreferrer">정책브리핑 원문과 비교하기</a>
       <p>제외할 그림과 캡션은 {preview.data.excludedFigures}개입니다. 그림에만 있는 조건이나 절차가 있으면 등록을 보류해 주세요.</p>
-      <button type="button" className={button} onClick={()=>onConfirm(preview.data.reviewedBodySha256)}>이 본문만으로 조건과 절차가 온전함을 확인했습니다</button></>}
+      <button type="button" className={button} onClick={()=>onConfirm(preview.data.reviewedBodySha256, preview.data.reviewedEditionSha256)}>이 본문만으로 조건과 절차가 온전함을 확인했습니다</button></>}
   </div>;
 }
 
@@ -123,21 +137,19 @@ function Inventory({owner}:{owner:string}) {
   const [page,setPage]=useState(0);
   const [inactive,setInactive]=useState(false);
   const [url,setUrl]=useState("");
-  const [basisUrl,setBasisUrl]=useState("");
-  const [reason,setReason]=useState("");
   const [confirmed,setConfirmed]=useState(false);
-  const [pdfMode,setPdfMode]=useState(false);
-  const [newsDigest,setNewsDigest]=useState("");
-  const [attachment,setAttachment]=useState<Attachment|null>(null);
+  const [review,setReview]=useState<{body:string;edition:string}|null>(null);
   const list=useQuery({queryKey:["managed-documents",owner,page,inactive],retry:false,gcTime:0,
     queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page+"&inactive="+inactive,{cache:"no-store",signal}),
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
-  const ready=confirmed && !!url.trim() && !!basisUrl.trim() && !!reason.trim() && (!pdfMode || !!attachment) && (!isPolicyNews(url) || !!newsDigest);
+  const canonicalUrl=registrationUrl(url);
+  const supported=isPolicyBriefing(canonicalUrl);
+  const ready=confirmed && supported && review !== null;
   const submitting=useRef(false);
   const create=useMutation({mutationFn:()=>apiFetch<string>(endpoint,{method:"POST",expectedAccountId:owner,
-    body:{url:url.trim(),rightsConfirmed:confirmed,basisUrl:basisUrl.trim(),reason:reason.trim(),attachment,reviewedBodySha256:newsDigest || null}}),
-    onSuccess:()=>{setUrl("");setBasisUrl("");setReason("");setConfirmed(false);setPdfMode(false);setAttachment(null);setNewsDigest("");setInactive(false);setPage(0);},
+    body:{url:canonicalUrl,rightsConfirmed:confirmed,reviewedBodySha256:review?.body,reviewedEditionSha256:review?.edition}}),
+    onSuccess:()=>{setUrl("");setConfirmed(false);setReview(null);setInactive(false);setPage(0);},
     onSettled:async()=>{try {await list.refetch();} finally {submitting.current=false;}},retry:false});
   if(list.isError) return <p role="alert">{message(list.error)} <button className={button} onClick={()=>void list.refetch()}>다시 확인</button></p>;
   if(!list.data) return <p role="status">문서 목록 확인 중…</p>;
@@ -145,23 +157,15 @@ function Inventory({owner}:{owner:string}) {
     <fieldset disabled={create.isPending} className="space-y-3">
       <legend className="text-xl font-bold">공식문서 등록</legend>
       <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
-        aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);setPdfMode(false);setAttachment(null);setNewsDigest("");}}/></label>
-      <p id="official-url-help">금융위원회 공식 게시물 또는 정책브리핑의 금융위원회 정책뉴스 또는 모바일 보도자료 URL을 입력해 주세요. 정책브리핑은 공공누리 제1유형이 표시된 본문 텍스트를 등록합니다.</p>
-      {url.trim() && !isPolicyBriefing(url) && <label className="block">등록할 원문<select className={input} value={pdfMode?"pdf":"html"}
-        onChange={e=>{setPdfMode(e.target.value==="pdf");setAttachment(null);setNewsDigest("");setConfirmed(false);}}>
-        <option value="html">게시물 본문</option><option value="pdf">게시물의 PDF 첨부파일</option></select></label>}
-      <label className="block">이용 근거 URL<input className={input} required type="url" placeholder="https://" value={basisUrl}
-        onChange={e=>{setBasisUrl(e.target.value);setConfirmed(false);setAttachment(null);setNewsDigest("");}}/></label>
-      <label className="block">확인한 이용 조건 또는 기관 허락 문서번호<input className={input} required maxLength={1000} value={reason}
-        onChange={e=>{setReason(e.target.value);setConfirmed(false);setAttachment(null);setNewsDigest("");}}/></label>
-      {pdfMode && <AttachmentReview owner={owner} page={url.trim()} basis={basisUrl} reason={reason}
-        onSelect={file=>{setAttachment(file);setConfirmed(false);}}/>}
-      {attachment && <p role="status">검토한 PDF를 선택했습니다.</p>}
-      <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required checked={confirmed}
+        aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);setReview(null);}}/></label>
+      <p id="official-url-help">정책브리핑의 금융위원회 정책뉴스 또는 모바일 보도자료 원문을 입력하세요. 제공기관과 본문 이용표시를 공식 페이지에서 확인합니다.</p>
+      {url.trim() && !supported && <p role="status">이 주소에서는 이용 조건과 본문을 자동 확인할 수 없습니다.</p>}
+      {supported && <PolicyNewsReview key={url} owner={owner} url={canonicalUrl} onConfirm={(body,edition)=>{
+        setConfirmed(false);setReview(body && edition ? {body,edition} : null);
+      }}/>}
+      <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required disabled={!review} checked={confirmed}
         aria-describedby="rights-help" onChange={e=>setConfirmed(e.target.checked)}/>문서의 이용 조건 및 제3자 저작권을 확인했습니다.</label>
-      <p id="rights-help">원문 저장, 가공, 검색, 발췌 및 외부 AI 활용이 허용된 문서만 등록해 주세요. 본문에 개인정보가 없는지도 확인해 주세요.</p>
-      {isPolicyNews(url) && <PolicyNewsReview key={JSON.stringify([url,basisUrl,reason])} owner={owner} url={url.trim()} basis={basisUrl} reason={reason} onConfirm={setNewsDigest}/>}
-      {newsDigest && <p role="status">공식 원문과 대조한 본문을 선택했습니다.</p>}
+      <p id="rights-help">시행 시점과 조건·예외·각주를 원문과 대조하고 개인정보 및 제3자 자료가 없는지 확인해 주세요. 본문 저장·검색·발췌·외부 AI 전송에 이용합니다.</p>
       <button className={button} disabled={!ready || create.isPending}>문서 등록하기</button>
     </fieldset>
     {create.isPending && <p role="status">원문을 수집하고 검색에 반영하고 있어요.</p>}
