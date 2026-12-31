@@ -4,6 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { safeOfficialLink } from "@/lib/financial-information/information-links.mjs";
+import { ListPagination } from "@/components/ui/ListPagination";
 import { Toast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AppHeader } from "@/components/layout/AppHeader";
@@ -124,7 +125,7 @@ function AttachmentReview({owner,page,basis,reason,onSelect}:{owner:string;page:
 
 export default function DocumentManagementPage() {
   const session=useSessionQuery();
-  return <><AppHeader/><main className="mx-auto max-w-3xl space-y-6 px-5 py-8">
+  return <><AppHeader/><main className="list-page space-y-6">
     <h1 className="text-3xl font-bold">공식문서 관리</h1>
     {session.isPending ? <p role="status">로그인 상태 확인 중…</p> : session.data?.authenticated && session.data.accountId
       ? <Inventory key={session.data.accountId} owner={session.data.accountId}/>
@@ -141,6 +142,7 @@ function Inventory({owner}:{owner:string}) {
   const [review,setReview]=useState<{body:string;edition:string}|null>(null);
   const list=useQuery({queryKey:["managed-documents",owner,page,inactive],retry:false,gcTime:0,
     queryFn:({signal})=>apiFetch<{items:Doc[];hasNext:boolean}>(endpoint+"?page="+page+"&inactive="+inactive,{cache:"no-store",signal}),
+    placeholderData: previous => previous,
     refetchOnMount:"always",refetchOnWindowFocus:"always",
     refetchInterval:q=>q.state.data?.items.some(d=>d.operation)?3000:false});
   const canonicalUrl=registrationUrl(url);
@@ -166,21 +168,29 @@ function Inventory({owner}:{owner:string}) {
       <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required disabled={!review} checked={confirmed}
         aria-describedby="rights-help" onChange={e=>setConfirmed(e.target.checked)}/>문서의 이용 조건 및 제3자 저작권을 확인했습니다.</label>
       <p id="rights-help">시행 시점과 조건·예외·각주를 원문과 대조하고 개인정보 및 제3자 자료가 없는지 확인해 주세요. 본문 저장·검색·발췌·외부 AI 전송에 이용합니다.</p>
-      <button className={button} disabled={!ready || create.isPending}>문서 등록하기</button>
+      <button className={button+" ml-auto block"} disabled={!ready || create.isPending}>문서 등록하기</button>
     </fieldset>
     {create.isPending && <p role="status">원문을 수집하고 검색에 반영하고 있어요.</p>}
     {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">등록 처리가 끝났습니다. 아래 목록에서 판본과 검색 반영 상태를 확인해 주세요.</p>}
-  </form><label className="block"><input type="checkbox" checked={inactive}
-    onChange={event=>{setPage(0);setInactive(event.target.checked);}}/> 비활성·재활성 검토 중인 문서만 보기</label>
-  <button className={button} onClick={()=>void list.refetch()}>목록 새로 확인</button>
-  {!list.data.items.length && <p>등록 후보가 없어요.</p>}
-  {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} notify={setNotice} refresh={()=>list.refetch()}/>)}
-  <nav className="flex gap-4" aria-label="문서 목록 페이지">
-    {page>0 && <button className={button} onClick={()=>setPage(page-1)}>이전 페이지</button>}
-    {list.data.hasNext && <button className={button} onClick={()=>setPage(page+1)}>다음 페이지</button>}</nav></>;
+  </form>
+  <div className="flex flex-wrap items-center justify-between gap-2">
+    <div role="group" aria-label="문서 상태" className="flex rounded-control border border-border p-1">
+      {["활성 문서", "비활성·재활성 검토 중"].map((label, index) => <button key={label}
+        type="button" aria-pressed={inactive === Boolean(index)}
+        className="rounded-control px-2 text-sm aria-pressed:bg-foreground aria-pressed:text-white"
+        onClick={() => { setInactive(Boolean(index)); setPage(0); }}>{label}</button>)}
+    </div>
+    <button className="secondary ml-auto" disabled={list.isFetching} onClick={()=>void list.refetch()}>목록 새로 확인</button>
+  </div>
+  {list.isPlaceholderData ? <p role="status">문서 목록 확인 중…</p> : !list.data.items.length && <p>표시할 문서가 없어요.</p>}
+  <div className="space-y-6" inert={list.isPlaceholderData} style={{visibility:list.isPlaceholderData ? "hidden" : undefined}}>
+    {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} notify={setNotice} refresh={()=>list.refetch()}/>)}
+  </div>
+  <ListPagination page={page} hasNext={!!list.data?.hasNext} onChange={setPage}/></>;
 }
 
 function DocumentCard({doc,owner,refresh,notify}:{doc:Doc;owner:string;notify:(message:string)=>void;refresh:()=>Promise<unknown>}) {
+  const [panel, setPanel] = useState<"collect" | "rights" | "hold" | null>(null);
   const [future,setFuture]=useState(false);
   const [basis,setBasis]=useState(doc.basisUrl ?? "");
   const [reason,setReason]=useState("");
@@ -209,42 +219,47 @@ function DocumentCard({doc,owner,refresh,notify}:{doc:Doc;owner:string;notify:(m
   const rights=(decision:"ALLOWED"|"HOLD")=>send("rights",{documentId:doc.documentId,reviewId:doc.reviewId,basisUrl:basis,reason,futureVersions:decision==="ALLOWED" && future,
     scopes:decision==="ALLOWED"?["STORE","EXTRACT","REVIEW",...scopes]:[],privacyReviewed:privacy,thirdPartyReviewed:third,decision});
   return <section className="space-y-3 rounded-card border border-border bg-surface p-5">
-    <h2 className="text-xl font-bold">{doc.title ?? "등록 후보"}</h2>
-    <p>{doc.organization ?? "발행기관 미확인"} · {doc.published ?? "게시일 미확인"}</p>
+    <h2 className="text-lg font-bold">{doc.title ?? "등록 후보"}</h2>
+    <p className="secondary">{doc.organization ?? "발행기관 미확인"} · {doc.published ?? "게시일 미확인"}</p>
     {officialUrl && <a className="break-all text-primary underline" href={officialUrl} target="_blank" rel="noopener noreferrer">공식 원문 열기 (새 창)</a>}
     <p>{!doc.enabled?"비활성":doc.reactivating?"재활성 검토 중":doc.operation==="COLLECT"?"수집 중":doc.operation==="PUBLISH"?"검색 반영 중":doc.version?"판본 "+doc.version:"수집 전"} · {doc.searchable?"공개 검색 반영됨":doc.held || doc.decision==="HOLD" || doc.decision==="REJECTED"?"검색 보류":"공개 검색 미반영"}</p>
-    <p>마지막 정상 원문 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
-    <p>이용조건 {doc.decision==="ALLOWED"?"허용":doc.decision==="HOLD"?"보류":doc.decision==="REJECTED"?"불가":"미검토"}
+    <p className="secondary">마지막 정상 원문 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
+    <p className="secondary">이용조건 {doc.decision==="ALLOWED"?"허용":doc.decision==="HOLD"?"보류":doc.decision==="REJECTED"?"불가":"미검토"}
       {doc.scopes && " · "+doc.scopes.split(",").map(s=>({...purposes,STORE:"저장",EXTRACT:"추출",REVIEW:"검토"}[s as keyof typeof purposes] ?? s)).join(", ")}</p>
     {doc.retryPaused && <p>자동 확인이 보류됐습니다. 실패 원인과 이용 근거를 확인한 뒤 수동으로 재처리해 주세요.</p>}
     {doc.error && <p role="alert">{errors[doc.error] ?? "문서 처리 실패"} ({doc.error})</p>}
     {!doc.enabled && <button className={button} disabled={busy} onClick={()=>send("reactivate")}>재활성 검토 시작</button>}
     {doc.reactivating && <p>원문을 다시 확인하고 이용 범위를 승인한 뒤 공개 검색에 반영하면 활성화됩니다.</p>}
     {doc.standing && <p>이 URL의 후속 판본에 적용할 이용 근거가 등록되어 있습니다.</p>}
-    {doc.enabled && <details><summary className="cursor-pointer py-2 font-semibold">이용권 검토 및 처리</summary>
-      <div className="space-y-3"><label className="block">이용 근거 URL<input className={input} type="url" value={basis} onChange={e=>{setBasis(e.target.value);setAttachment(null);setNewsDigest("");}}/></label>
+    {doc.enabled && <div className="flex flex-wrap items-center gap-2">
+      <button className={button} disabled={busy} aria-expanded={panel==="collect"} onClick={()=>setPanel(panel==="collect"?null:"collect")}>수동 갱신</button>
+      {doc.documentId && (!doc.searchable || !doc.standing || doc.reactivating || !Object.keys(purposes).every(scope=>doc.scopes?.split(",").includes(scope))) &&
+        <button className={button} disabled={busy} aria-expanded={panel==="rights"} onClick={()=>setPanel(panel==="rights"?null:"rights")}>이용 범위 검토</button>}
+      {doc.documentId && <button className={button} disabled={mutation.isPending} aria-expanded={panel==="hold"} onClick={()=>setPanel(panel==="hold"?null:"hold")}>이용권 철회·보류</button>}
+      {doc.documentId && !doc.searchable && doc.decision==="ALLOWED" && doc.scopes?.split(",").includes("SEARCH") &&
+        <button className={button} disabled={busy} onClick={()=>setConfirm("publish")}>공개 검색에 반영</button>}
+      <button className={button} disabled={mutation.isPending} onClick={()=>setConfirm("disable")}>문서 비활성화</button>
+    </div>}
+    {doc.enabled && panel && <div className="space-y-3"><label className="block">이용 근거 URL<input className={input} type="url" value={basis} onChange={e=>{setBasis(e.target.value);setAttachment(null);setNewsDigest("");}}/></label>
       <label className="block">확인 근거 또는 보류 사유<input className={input} maxLength={1000} value={reason} onChange={e=>{setReason(e.target.value);setAttachment(null);setNewsDigest("");}}/></label>
-      <label className="block"><input type="checkbox" checked={storage} onChange={e=>setStorage(e.target.checked)}/> 본문 저장·추출·검토 허용 확인</label>
+      {panel!=="hold" && <><label className="block"><input type="checkbox" checked={storage} onChange={e=>setStorage(e.target.checked)}/> 본문 저장·추출·검토 허용 확인</label>
       <label className="block"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> 개인정보 검토 완료</label>
-      <label className="block"><input type="checkbox" checked={third} onChange={e=>setThird(e.target.checked)}/> 제3자 권리 검토 완료</label>
-      {!isPolicyBriefing(doc.url) && (doc.attachmentUrl || !doc.documentId) && <><button type="button" className={button} onClick={()=>{setReviewPdf(!reviewPdf);setAttachment(null);setNewsDigest("");setStorage(false);setThird(false);setPrivacy(false);}}>
+      <label className="block"><input type="checkbox" checked={third} onChange={e=>setThird(e.target.checked)}/> 제3자 권리 검토 완료</label></>}
+      {panel==="collect" && !isPolicyBriefing(doc.url) && (doc.attachmentUrl || !doc.documentId) && <><button type="button" className={button} onClick={()=>{setReviewPdf(!reviewPdf);setAttachment(null);setNewsDigest("");setStorage(false);setThird(false);setPrivacy(false);}}>
         {reviewPdf?"파일 선택 취소":"첨부 PDF 다시 검토"}</button>
         {reviewPdf && <AttachmentReview owner={owner} page={doc.url} basis={basis} reason={reason} onSelect={file=>{setAttachment(file);setStorage(false);setThird(false);setPrivacy(false);}}/>}
         {attachment && <p role="status">검토한 PDF를 선택했습니다.</p>}</>}
-      {isPolicyNews(doc.url) && <PolicyNewsReview key={JSON.stringify([doc.url,basis,reason])} owner={owner} url={doc.url} basis={basis} reason={reason} onConfirm={setNewsDigest}/>}
-      <button className={button} disabled={busy || !reviewed || (isPolicyNews(doc.url) && !newsDigest) || (reviewPdf && !attachment)} onClick={()=>send("collect",{attachment,permission:{basisUrl:basis,reason,reviewedBodySha256:newsDigest || null,storageAndExtractionApproved:storage,privacyReviewed:privacy,thirdPartyReviewed:third}})}>
-        {doc.version || doc.error?"원문 다시 수집":"원문 수집"}</button>
-      {doc.documentId && <><fieldset><legend>추가로 허용된 이용 범위</legend>{Object.entries(purposes).map(([key,label])=>
+      {panel==="collect" && isPolicyNews(doc.url) && <PolicyNewsReview key={JSON.stringify([doc.url,basis,reason])} owner={owner} url={doc.url} basis={basis} reason={reason} onConfirm={setNewsDigest}/>}
+      {panel==="collect" && <button className={button} disabled={busy || !reviewed || (isPolicyNews(doc.url) && !newsDigest) || (reviewPdf && !attachment)} onClick={()=>send("collect",{attachment,permission:{basisUrl:basis,reason,reviewedBodySha256:newsDigest || null,storageAndExtractionApproved:storage,privacyReviewed:privacy,thirdPartyReviewed:third}})}>
+        {doc.version || doc.error?"원문 다시 수집":"원문 수집"}</button>}
+      {panel==="rights" && doc.documentId && <><fieldset><legend>추가로 허용된 이용 범위</legend>{Object.entries(purposes).map(([key,label])=>
         <label className="mr-4 inline-block" key={key}><input type="checkbox" checked={scopes.includes(key)}
           onChange={e=>setScopes(e.target.checked?[...scopes,key]:scopes.filter(s=>s!==key))}/> {label}</label>)}</fieldset>
         {!doc.attachmentUrl && <label className="block"><input type="checkbox" checked={future} onChange={e=>setFuture(e.target.checked)}/>
           이용 근거가 이 URL의 후속 텍스트 판본에도 동일하게 적용됨을 확인했습니다</label>}
-        <button className={button} disabled={busy || !reviewed} onClick={()=>setConfirm("allow")}>선택한 이용 범위 승인</button>
-        <button className={button} disabled={mutation.isPending || !basis || !reason.trim()} onClick={()=>setConfirm("hold")}>이용권 철회·보류</button>
-        <button className={button} disabled={busy || doc.decision!=="ALLOWED" || !doc.scopes?.split(",").includes("SEARCH")}
-          onClick={()=>setConfirm("publish")}>공개 검색에 반영</button></>}
-      <button className={button} disabled={mutation.isPending} onClick={()=>setConfirm("disable")}>문서 비활성화</button></div>
-    </details>}
+        <button className={button} disabled={busy || !reviewed} onClick={()=>setConfirm("allow")}>선택한 이용 범위 승인</button></>}
+      {panel==="hold" && <button className={button} disabled={mutation.isPending || !basis.trim() || !reason.trim()} onClick={()=>setConfirm("hold")}>철회·보류 확인</button>}
+    </div>}
     {confirm && <ConfirmDialog title={{allow:"선택한 이용 범위를 승인할까요?",hold:"이 판본의 이용을 보류할까요?",publish:"공개 검색에 반영할까요?",disable:"문서를 비활성화할까요?"}[confirm]}
       description={confirm==="disable" || confirm==="hold" ? "공개 검색과 새로운 상담 근거에서 제외합니다." : "이 판본에 대해 검토한 이용 조건과 검색 반영 범위를 확인해 주세요."}
       confirmLabel={{allow:"이용 승인",hold:"이용 보류",publish:"검색 반영",disable:"비활성화"}[confirm]} onCancel={()=>setConfirm(null)}

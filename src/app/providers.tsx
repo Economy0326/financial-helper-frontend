@@ -17,7 +17,7 @@ export function Providers({ children }: { children: ReactNode }) {
     let replacing = false;
 
     function mask(hidden: boolean) {
-      if (content.current) content.current.hidden = hidden;
+      content.current?.toggleAttribute("data-session-covered", hidden);
       if (notice.current) notice.current.hidden = !hidden;
     }
 
@@ -85,6 +85,12 @@ export function Providers({ children }: { children: ReactNode }) {
       if (event.persisted) void verify();
     }
 
+    function pointerFocus() { document.documentElement.dataset.focusInput = "pointer"; }
+    function keyboardFocus(event: KeyboardEvent) {
+      if (event.key === "Tab") delete document.documentElement.dataset.focusInput;
+    }
+    window.addEventListener("pointerdown", pointerFocus, true);
+    window.addEventListener("keydown", keyboardFocus, true);
     if (channel) channel.onmessage = () => void verify();
     window.addEventListener("storage", onStorage);
     window.addEventListener("fh-session-check", verify);
@@ -98,6 +104,9 @@ export function Providers({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", visibility);
     return () => {
       current?.abort();
+      window.removeEventListener("pointerdown", pointerFocus, true);
+      window.removeEventListener("keydown", keyboardFocus, true);
+      delete document.documentElement.dataset.focusInput;
       channel?.close();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("fh-session-check", verify);
@@ -114,7 +123,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return <QueryClientProvider client={client}>
     <div ref={content}>{children}</div>
-    <div ref={notice} hidden className="mx-auto max-w-xl p-6">
+    <div ref={notice} hidden className="fixed bottom-4 left-1/2 z-50 w-max max-w-full -translate-x-1/2 rounded-control border bg-surface px-4 py-2">
       <p role="status">현재 로그인 상태를 확인하고 있어요.</p>
       <button type="button" className="mt-3 underline" onClick={() => window.dispatchEvent(new Event("fh-session-check"))}>다시 확인</button>
     </div>

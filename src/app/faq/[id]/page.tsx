@@ -15,8 +15,8 @@ export default async function FaqDetailPage({ params }: { params: Promise<{ id: 
   return (
     <div>
       <AppHeader />
-      <main className="mx-auto max-w-3xl space-y-4 px-5 pb-10 pt-2 sm:pt-4">
-        <h1 className="text-center text-2xl font-bold">{item.question}</h1>
+      <main className="list-page space-y-4">
+        <h1 className="text-3xl font-bold">{item.question}</h1>
         <p className="leading-relaxed">{item.answer}</p>
         <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" href="/faq">
           질문 목록으로

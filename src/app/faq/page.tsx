@@ -1,23 +1,16 @@
-import Link from "next/link";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { serviceFaq } from "./service-faq";
 
 export default function FaqPage() {
-  return (
-    <div>
-      <AppHeader />
-      <main className="mx-auto max-w-3xl space-y-4 px-5 pb-10 pt-2 sm:pt-4">
-        <h1 className="text-center text-3xl font-bold">자주 묻는 질문</h1>
-        <ul className="list-disc space-y-1 pl-5">
-          {serviceFaq.map(({ id, question }) => (
-            <li key={id}>
-              <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" href={`/faq/${id}`}>
-                {question}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </main>
+  return <><AppHeader /><main className="list-page">
+    <h1 className="text-3xl font-bold">자주 묻는 질문</h1>
+    <div className="mt-6 divide-y divide-border border-y border-border">
+      {serviceFaq.map(item => <details key={item.id} className="group">
+        <summary className="flex cursor-pointer items-center justify-between gap-4 py-3 font-semibold">
+          {item.question}<span aria-hidden="true" className="group-open:rotate-180">⌄</span>
+        </summary>
+        <p className="pb-4 text-base">{item.answer}</p>
+      </details>)}
     </div>
-  );
+  </main></>;
 }
