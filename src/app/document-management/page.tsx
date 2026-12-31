@@ -68,7 +68,7 @@ function message(error: unknown) {
   }
   return "처리 결과를 확인할 수 없어요. 목록을 새로 확인해 주세요.";
 }
-const button="min-h-11 rounded-control border border-border-strong px-4 py-2 font-semibold disabled:opacity-50";
+const button="compact-button";
 const input="block w-full rounded-control border border-border-strong bg-surface p-3";
 const purposes={SEARCH:"로컬 검색",EXCERPT:"사용자 원문 발췌",EXTERNAL_AI:"외부 AI 전송"};
 const date=(value:string|null)=>value ? new Date(value).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"}) : "기록 없음";
@@ -158,35 +158,35 @@ function Inventory({owner}:{owner:string}) {
   return <><Toast message={notice} onClose={()=>setNotice("")}/><form className="space-y-3 rounded-card bg-surface p-5" onSubmit={(e:FormEvent)=>{e.preventDefault();if(ready && !submitting.current){submitting.current=true;create.mutate();}}}>
     <fieldset disabled={create.isPending} className="space-y-3">
       <legend className="text-xl font-bold">공식문서 등록</legend>
-      <label className="block font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
+      <label className="block text-base font-semibold">공식문서 URL<input className={input} required type="url" maxLength={2000} value={url}
         aria-describedby="official-url-help" onChange={e=>{setUrl(e.target.value);setConfirmed(false);setReview(null);}}/></label>
-      <p id="official-url-help">정책브리핑의 금융위원회 정책뉴스 또는 모바일 보도자료 원문을 입력하세요. 제공기관과 본문 이용표시를 공식 페이지에서 확인합니다.</p>
+      <p id="official-url-help" className="secondary">정책브리핑의 금융위원회 정책뉴스 또는 모바일 보도자료 원문을 입력하세요. 제공기관과 본문 이용표시를 공식 페이지에서 확인합니다.</p>
       {url.trim() && !supported && <p role="status">이 주소에서는 이용 조건과 본문을 자동 확인할 수 없습니다.</p>}
       {supported && <PolicyNewsReview key={url} owner={owner} url={canonicalUrl} onConfirm={(body,edition)=>{
         setConfirmed(false);setReview(body && edition ? {body,edition} : null);
       }}/>}
-      <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" required disabled={!review} checked={confirmed}
+      <label className="flex min-h-11 items-center gap-2 text-base font-semibold"><input type="checkbox" required disabled={!review} checked={confirmed}
         aria-describedby="rights-help" onChange={e=>setConfirmed(e.target.checked)}/>문서의 이용 조건 및 제3자 저작권을 확인했습니다.</label>
-      <p id="rights-help">시행 시점과 조건·예외·각주를 원문과 대조하고 개인정보 및 제3자 자료가 없는지 확인해 주세요. 본문 저장·검색·발췌·외부 AI 전송에 이용합니다.</p>
+      <p id="rights-help" className="secondary">시행 시점과 조건·예외·각주를 원문과 대조하고 개인정보 및 제3자 자료가 없는지 확인해 주세요. 본문 저장·검색·발췌·외부 AI 전송에 이용합니다.</p>
       <button className={button+" ml-auto block"} disabled={!ready || create.isPending}>문서 등록하기</button>
     </fieldset>
     {create.isPending && <p role="status">원문을 수집하고 검색에 반영하고 있어요.</p>}
     {create.isError && <p role="alert">{message(create.error)}</p>}{create.isSuccess && <p role="status">등록 처리가 끝났습니다. 아래 목록에서 판본과 검색 반영 상태를 확인해 주세요.</p>}
   </form>
   <div className="flex flex-wrap items-center justify-between gap-2">
-    <div role="group" aria-label="문서 상태" className="flex rounded-control border border-border p-1">
+    <div role="group" aria-label="문서 상태" className="status-filter flex rounded-control border border-border p-1">
       {["활성 문서", "비활성·재활성 검토 중"].map((label, index) => <button key={label}
         type="button" aria-pressed={inactive === Boolean(index)}
         className="rounded-control px-2 text-sm aria-pressed:bg-foreground aria-pressed:text-white"
         onClick={() => { setInactive(Boolean(index)); setPage(0); }}>{label}</button>)}
     </div>
-    <button className="secondary ml-auto" disabled={list.isFetching} onClick={()=>void list.refetch()}>목록 새로 확인</button>
+    <button className="compact-button ml-auto" disabled={list.isFetching} onClick={()=>void list.refetch()}>목록 새로 확인</button>
   </div>
   {list.isPlaceholderData ? <p role="status">문서 목록 확인 중…</p> : !list.data.items.length && <p>표시할 문서가 없어요.</p>}
   <div className="space-y-6" inert={list.isPlaceholderData} style={{visibility:list.isPlaceholderData ? "hidden" : undefined}}>
     {list.data.items.map(doc=><DocumentCard key={doc.id+":"+doc.revision} doc={doc} owner={owner} notify={setNotice} refresh={()=>list.refetch()}/>)}
   </div>
-  <ListPagination page={page} hasNext={!!list.data?.hasNext} onChange={setPage}/></>;
+  <ListPagination page={page} hasNext={!list.isPlaceholderData && list.data.hasNext} onChange={setPage} showSinglePage/></>;
 }
 
 function DocumentCard({doc,owner,refresh,notify}:{doc:Doc;owner:string;notify:(message:string)=>void;refresh:()=>Promise<unknown>}) {
@@ -221,11 +221,11 @@ function DocumentCard({doc,owner,refresh,notify}:{doc:Doc;owner:string;notify:(m
   return <section className="space-y-3 rounded-card border border-border bg-surface p-5">
     <h2 className="text-lg font-bold">{doc.title ?? "등록 후보"}</h2>
     <p className="secondary">{doc.organization ?? "발행기관 미확인"} · {doc.published ?? "게시일 미확인"}</p>
-    {officialUrl && <a className="break-all text-primary underline" href={officialUrl} target="_blank" rel="noopener noreferrer">공식 원문 열기 (새 창)</a>}
+    {officialUrl && <a className="break-all text-primary underline" href={officialUrl} target="_blank" rel="noopener noreferrer">공식 원문 열기 (새 창) <span aria-hidden="true">↗</span></a>}
     <p>{!doc.enabled?"비활성":doc.reactivating?"재활성 검토 중":doc.operation==="COLLECT"?"수집 중":doc.operation==="PUBLISH"?"검색 반영 중":doc.version?"판본 "+doc.version:"수집 전"} · {doc.searchable?"공개 검색 반영됨":doc.held || doc.decision==="HOLD" || doc.decision==="REJECTED"?"검색 보류":"공개 검색 미반영"}</p>
     <p className="secondary">마지막 정상 원문 확인 {date(doc.checkedAt)} · 마지막 본문 변경 {date(doc.changedAt)}</p>
     <p className="secondary">이용조건 {doc.decision==="ALLOWED"?"허용":doc.decision==="HOLD"?"보류":doc.decision==="REJECTED"?"불가":"미검토"}
-      {doc.scopes && " · "+doc.scopes.split(",").map(s=>({...purposes,STORE:"저장",EXTRACT:"추출",REVIEW:"검토"}[s as keyof typeof purposes] ?? s)).join(", ")}</p>
+      {doc.scopes && ": "+doc.scopes.split(",").map(s=>({...purposes,STORE:"저장",EXTRACT:"추출",REVIEW:"검토"}[s as keyof typeof purposes] ?? s)).join(", ")}</p>
     {doc.retryPaused && <p>자동 확인이 보류됐습니다. 실패 원인과 이용 근거를 확인한 뒤 수동으로 재처리해 주세요.</p>}
     {doc.error && <p role="alert">{errors[doc.error] ?? "문서 처리 실패"} ({doc.error})</p>}
     {!doc.enabled && <button className={button} disabled={busy} onClick={()=>send("reactivate")}>재활성 검토 시작</button>}

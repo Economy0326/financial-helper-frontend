@@ -46,7 +46,7 @@ function Directory() {
     try {
       await navigator.clipboard.writeText(list.data.documents.map(d =>
         [d.title,d.organization,d.published ?? "게시일 미확인",d.url].join(" | ")).join("\n"));
-      setCopyStatus(`${list.data.page + 1}페이지의 문서 ${list.data.documents.length}건을 복사했습니다.`);
+      setCopyStatus(`현재 페이지 문서 ${list.data.documents.length}건을 복사했어요.`);
     } catch {
       setCopyStatus("브라우저의 클립보드 접근 권한을 확인해 주세요.");
     }
@@ -79,9 +79,9 @@ function Directory() {
       </form>
       <div className="mb-2 flex items-center justify-between gap-3"><p role="status" className="secondary">
         {(list.isPending || list.isPlaceholderData) && "문서를 불러오고 있어요."}
-        {list.isSuccess && !list.isPlaceholderData && (list.data.documents.length ? `이 페이지 문서 ${list.data.documents.length}건` : "표시할 공식문서가 없어요.")}
+        {list.isSuccess && !list.isPlaceholderData && (list.data.documents.length ? `문서 ${list.data.documents.length}건` : "표시할 공식문서가 없어요.")}
       </p>
-      {!!list.data?.documents.length && <button className="secondary min-h-11" disabled={list.isPlaceholderData} onClick={copyPage}>이 페이지 문서 목록 복사</button>}
+      {!!list.data?.documents.length && <button className="compact-button" disabled={list.isPlaceholderData} onClick={copyPage}>문서 목록 복사</button>}
       </div><p className="secondary text-right" role="status">{copyStatus}</p>
       {list.isError && <p role="alert" className="text-danger">문서 목록을 불러올 수 없어요. <button className="underline" onClick={() => void list.refetch()}>다시 시도</button></p>}
       {list.isSuccess && <div className="grid gap-3" inert={list.isPlaceholderData} style={{visibility:list.isPlaceholderData ? "hidden" : undefined}}>{list.data.documents.map(document =>

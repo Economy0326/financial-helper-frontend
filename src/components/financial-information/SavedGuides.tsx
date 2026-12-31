@@ -51,10 +51,10 @@ export function SavedGuideList() {
   return <section className="space-y-5"><h1 className="text-3xl font-bold">상담 기록</h1>
     {list.isError ? <p role="alert">{reportError(list.error)} <button onClick={() => void list.refetch()}>다시 확인</button></p>
       : !list.data ? <p role="status">기록을 확인하고 있어요.</p>
-      : !list.data.items.length ? <p>{page ? "이 페이지에 저장한 안내문이 없어요." : "아직 저장한 안내문이 없어요. 상담 결과에서 ‘상담 기록에 저장하기’를 선택하면 여기에 표시됩니다."}</p>
+      : !list.data.items.length ? <p className="secondary">{page ? "이 페이지에 저장한 안내문이 없어요." : "아직 저장한 안내문이 없어요. 상담 결과에서 ‘상담 기록에 저장하기’를 선택하면 여기에 표시됩니다."}</p>
       : <ul className="divide-y divide-border">{list.data.items.map(item =>
         <li key={item.id} className="py-3"><Link prefetch={false} href={listPath+"/"+encodeURIComponent(item.id)} className="block py-2 text-lg font-bold">{item.question}</Link>
-          <p className="text-sm">저장일 {date(item.savedAt)} (한국 시간)</p></li>)}</ul>}
+          <p className="secondary">저장일 {date(item.savedAt)} (한국 시간)</p></li>)}</ul>}
     <ListPagination page={page} hasNext={!!list.data?.hasNext} onChange={setPage} />
   </section>;
 }
@@ -77,13 +77,13 @@ export function SavedGuideDetail({ id }: { id: string }) {
   return <section data-saved-report className={printing ? "saved-guide-print space-y-5" : "space-y-5 print:hidden"}>
     {report.isError ? <p role="alert">{reportError(report.error)}</p>
       : !data || report.isFetching ? <p role="status">안내문을 확인하고 있어요.</p>
-      : <><p className="font-bold">{data.summary.question}</p><p>저장일 {date(data.summary.savedAt)} (한국 시간)</p>
+      : <><p className="text-xl font-bold">{data.summary.question}</p><p className="secondary">저장일 {date(data.summary.savedAt)} (한국 시간)</p>
         <FinancialGuide guide={data.guide} printing={printing} /></>}
     <div className="flex flex-wrap items-center gap-3 print:hidden">
       <Link href={listPath} className="text-primary underline">상담 기록 목록</Link>
-      {report.isSuccess && <button disabled={report.isFetching || remove.isPending} className={button} onClick={() => void print()}>안내문 인쇄</button>}
+      {report.isSuccess && <button disabled={report.isFetching || remove.isPending} className="compact-button" onClick={() => void print()}>안내문 인쇄</button>}
       {(report.isSuccess || (report.error instanceof ApiResponseError && report.error.code==="REPORT_UNAVAILABLE")) &&
-        <button disabled={remove.isPending} className={button} onClick={() => { if (window.confirm("저장한 안내문을 삭제할까요?")) remove.mutate(); }}>안내문 삭제</button>}
+        <button disabled={remove.isPending} className="compact-button" onClick={() => { if (window.confirm("저장한 안내문을 삭제할까요?")) remove.mutate(); }}>안내문 삭제</button>}
     </div>
     {remove.isError && <p role="alert">{reportError(remove.error)}</p>}
   </section>;

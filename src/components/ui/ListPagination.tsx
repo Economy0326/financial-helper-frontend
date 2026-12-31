@@ -1,7 +1,7 @@
-type Props = { page: number; hasNext: boolean; onChange: (page: number) => void };
+type Props = { page: number; hasNext: boolean; onChange: (page: number) => void; showSinglePage?: boolean };
 
-export function ListPagination({ page, hasNext, onChange }: Props) {
-  if (!page && !hasNext) return null;
+export function ListPagination({ page, hasNext, onChange, showSinglePage = false }: Props) {
+  if (!showSinglePage && !page && !hasNext) return null;
   const button = "min-h-11 px-4 font-semibold disabled:opacity-45";
   return <nav aria-label="목록 페이지" className="mt-6 flex items-center justify-center gap-3 text-base">
     <button type="button" className={button} disabled={!page} onClick={() => onChange(page - 1)}>이전</button>
