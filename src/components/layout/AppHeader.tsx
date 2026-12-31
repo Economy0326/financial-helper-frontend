@@ -25,6 +25,8 @@ export function AppHeader({ rightSlot, logoOnly = false, confirmLeave = false }:
   async function handleLogout() {
     if (pending) return;
     setPending(true); setError("");
+
+    // Tanstack Query 캐시 초기화 -> 계정 이전 후 이전 캐시 보이는 문제 해결
     try { await logout(); resetClientAuthState(); queryClient.clear(); router.replace("/"); }
     catch { setError("로그아웃하지 못했어요. 다시 시도해 주세요."); }
     finally { setPending(false); }
