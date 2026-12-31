@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s | 금융도우미",
   },
   description:
-    "금융 피해 상황을 단계적으로 정리하고 다음 행동을 확인하는 금융소비자 보호 서비스",
+    "공식 금융문서를 검색하고, 출처가 표시된 상담 안내문을 저장해 다시 확인할 수 있는 금융도우미",
 };
 
 type RootLayoutProps = Readonly<{
