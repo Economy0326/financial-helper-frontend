@@ -62,5 +62,9 @@ export function GuidanceSession({ id, result = false }: { id: string; result?: b
       {busy && <p role="status" className="mt-4">상담 결과를 확인하고 있어요.</p>}
       {message && <p role="alert" className="mt-4 text-danger">{message}</p>}</>;
   }
-  return <p role="alert">{data.state === "EXPIRED" ? "임시 상담 결과의 조회 기간이 끝났어요." : "검증된 안내문을 제공할 수 없어요. 시작할 때 차감된 상담 횟수는 복구되지 않아요."}</p>;
+  return <div className="space-y-3">
+    <p role="alert">{data.state === "EXPIRED" ? "임시 상담 결과의 조회 기간이 끝났어요." : "검증된 안내문을 제공할 수 없어요. 시작할 때 차감된 상담 횟수는 복구되지 않아요."}</p>
+    {data.state === "FAILED" && <Link href="/official-search" prefetch={false}
+      className="inline-flex min-h-12 items-center font-bold text-primary underline">공식문서 검색하기</Link>}
+  </div>;
 }
