@@ -4,7 +4,7 @@
 
 - `src/app/financial-information`: 질문, 추가 확인 및 공식 근거 결과.
 - `src/app/official-source-review`: 공식문서와 Claim 검토.
-- `src/app/faq`, `src/app/reports`: 공개 FAQ와 저장한 금융정보.
+- `src/app/faq`, `src/app/guidance/reports`: 공개 FAQ와 저장한 금융정보.
 - `src/lib/financial-information`, `src/lib/source-review`: 화면 상태와 검토 유틸리티.
 
 - 사용자 승인 범위의 단일 Task만 수행하고, 다음 Task를 선행 구현하지 않는다.

@@ -112,43 +112,60 @@ input:not([type="checkbox"]):not([type="radio"]), select, summary { min-height: 
 main select { border-width: 0; border-radius: 0.5rem; background-color: var(--surface-subtle); }
 main button.border { border-color: transparent; background-color: var(--surface-subtle); }
 main { overflow-wrap: anywhere; }
-.topic-scroll { scrollbar-width: none; }
-.topic-scroll::-webkit-scrollbar { display: none; }
+
+@media print {
+  body:has(.saved-guide-print) header, body:has(.saved-guide-print) footer { display: none; }
+  body:has(.saved-guide-print) main { max-width: none; padding: 0; }
+  .saved-guide-print table { table-layout: fixed; width: 100%; }
+  .saved-guide-print thead { display: table-header-group; }
+  .saved-guide-print tr, .saved-guide-print blockquote { break-inside: avoid; }
+  .saved-guide-print [role="region"] { overflow: visible; }
+  .saved-guide-print a[href]::after { content: " (" attr(href) ")"; overflow-wrap: anywhere; }
+}
+@media screen {
+  main { font-size: 1.125rem; }
+  main textarea { line-height: 1.65; resize: vertical; }
+  header nav a { display: inline-flex; align-items: center; min-height: 44px; }
+  header nav[aria-label] { font-size: 1rem; }
+  main label:has(input[type="checkbox"]) { padding-block: .45rem; }
+}
 
 :focus:not(:focus-visible) {
   outline: none !important;
   box-shadow: none !important;
 }
 
-button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible,
-input:focus-visible, textarea:focus-visible {
-  outline: none;
-  box-shadow: none;
+/* Keep the private subtree out of the accessibility tree and hit testing
+   without collapsing its layout during an ownership check. */
+[data-session-covered], [data-session-covered] * { visibility: hidden !important; }
+[data-session-covered] header nav :is(a[href="/faq"], a[href="/official-documents"]) { visibility: visible !important; }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
 
-button:focus-visible, select:focus-visible, summary:focus-visible {
-  background-color: var(--primary-subtle);
+html[data-focus-input="pointer"] :focus-visible { outline: none; }
+.list-page { width: 100%; max-width: 48rem; margin-inline: auto; padding: 2rem 1.25rem; }
+.list-page h1 { text-align: start; }
+.list-page a { color: var(--primary); text-decoration: underline; text-underline-offset: .18em; }
+.list-page .compact-button {
+  border: 1px solid var(--border-strong);
+  border-radius: .5rem;
+  background-color: var(--surface);
   color: var(--foreground);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  min-height: 2.25rem;
+  padding: .375rem .75rem;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.35;
 }
-
-a:focus-visible {
-  background-color: var(--primary-subtle);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.2em;
+.list-page .compact-button:disabled { opacity: .55; }
+.list-page .status-filter button { min-height: 2.25rem; font-size: .875rem; line-height: 1.35; }
+@media (pointer: coarse) {
+  .list-page .compact-button, .list-page .status-filter button { min-height: 44px; }
 }
-
-input:not([type="checkbox"]):focus-visible, textarea:focus-visible {
-  background-color: var(--primary-subtle);
-}
-
-label:has(input[type="checkbox"]:focus-visible), label:has(input[type="radio"]:focus-visible) {
-  background-color: var(--primary-subtle);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
+.list-page .secondary { font-size: .875rem; line-height: 1.55; color: var(--foreground-muted); }
 
 button,
 a {
