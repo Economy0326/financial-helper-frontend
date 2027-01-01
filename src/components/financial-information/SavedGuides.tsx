@@ -34,6 +34,7 @@ export function SaveGuideButton({ owner, id }: { owner: string; id: string }) {
     }
   }, retry: false });
   return <div className="space-y-2 pt-4 print:hidden">
+    <p className="secondary">나중에 상담 기록에서 보려면 저장해 주세요.</p>
     <button className={button} disabled={action.isPending} onClick={() => action.mutate(true)}>상담 기록에 저장하기</button>
     <button className={button} disabled={action.isPending} onClick={() => setConfirm(true)}>저장하지 않고 상담 끝내기</button>
     {confirm && <ConfirmDialog title="상담을 끝낼까요?" description="끝내면 이 상담을 다시 이어가거나 저장할 수 없어요."
@@ -62,6 +63,7 @@ export function SavedGuideList() {
 export function SavedGuideDetail({ id }: { id: string }) {
   const owner = useSessionQuery().data?.accountId;
   const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
   const report = useQuery({ queryKey: ["saved-guide",owner,id], queryFn: ({signal}) => readSavedGuide(id,signal),
     enabled: !!owner, gcTime: 0, retry: false, refetchOnMount: "always", refetchOnWindowFocus: "always" });
@@ -80,11 +82,14 @@ export function SavedGuideDetail({ id }: { id: string }) {
       : <><p className="text-xl font-bold">{data.summary.question}</p><p className="secondary">저장일 {date(data.summary.savedAt)} (한국 시간)</p>
         <FinancialGuide guide={data.guide} printing={printing} /></>}
     <div className="flex flex-wrap items-center gap-3 print:hidden">
-      <Link href={listPath} className="text-primary underline">상담 기록 목록</Link>
+      <Link href={listPath} className="mr-auto text-primary underline">← 상담 기록 목록</Link>
       {report.isSuccess && <button disabled={report.isFetching || remove.isPending} className="compact-button" onClick={() => void print()}>안내문 인쇄</button>}
       {(report.isSuccess || (report.error instanceof ApiResponseError && report.error.code==="REPORT_UNAVAILABLE")) &&
-        <button disabled={remove.isPending} className="compact-button" onClick={() => { if (window.confirm("저장한 안내문을 삭제할까요?")) remove.mutate(); }}>안내문 삭제</button>}
+        <button disabled={remove.isPending} className="compact-button" onClick={() => setConfirmDelete(true)}>삭제</button>}
     </div>
+    {confirmDelete && <ConfirmDialog title="저장한 안내문을 삭제할까요?" description="삭제하면 상담 기록에서 다시 볼 수 없습니다."
+      confirmLabel="삭제" destructive onCancel={() => setConfirmDelete(false)}
+      onConfirm={() => { setConfirmDelete(false); if (!remove.isPending) remove.mutate(); }} />}
     {remove.isError && <p role="alert">{reportError(remove.error)}</p>}
   </section>;
 }

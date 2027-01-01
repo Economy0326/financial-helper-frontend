@@ -1,6 +1,6 @@
 # 금융도우미 최종 화면
 
-아래 Markdown을 Frontend 저장소 루트의 README에 복사하면 화면이 한 장씩 표시됩니다. 모든 PNG는 1680 × 1260입니다. 대표 흐름에는 여섯 장을 골랐고, 나머지는 기능 설명에 맞춰 교체할 수 있습니다.
+아래 Markdown을 Frontend 저장소 루트의 README에 복사하면 화면이 한 장씩 표시됩니다. 모든 PNG는 1680 × 1260입니다. 대표 흐름에는 일곱 장을 골랐습니다.
 
 ```markdown
 ### 금융정보 찾기와 상담 이어하기
@@ -14,6 +14,10 @@
 “퇴직연금이면 전부 예금보호 대상인가요?”를 검색하고 관련 원문 발췌를 펼친 화면입니다. 제목으로 공식기관 원문을 열 수 있습니다.
 
 ![공개 검색에서 관련 문서와 근거가 된 문단을 펼친 화면](docs/images/final-20/03-search-evidence.png)
+
+### AI 상담 질문 입력
+
+![AI 상담에서 질문을 입력하고 오늘 남은 횟수를 확인하는 화면](docs/images/final-20/04-consultation.png)
 
 ### 상황에 맞는 추가질문
 
@@ -45,12 +49,13 @@
 | 화면 | 이미지 |
 |---|---|
 | 공식문서 목록·제목 검색·목록 복사 | [02-official-documents.png](images/final-20/02-official-documents.png) |
-| 최초 상담 질문 입력 | [04-consultation.png](images/final-20/04-consultation.png) |
 | 최초 검증 안내문과 직접 인용 | [12-initial-guide.png](images/final-20/12-initial-guide.png) |
 | 저장 안내문 목록 | [07-saved-list.png](images/final-20/07-saved-list.png) |
 | 최초 실패 시 무료 공식문서 검색 이동 | [09-recovery.png](images/final-20/09-recovery.png) |
 | 관리자 목록·갱신·이용권 검토·비활성화 | [11-admin-inventory.png](images/final-20/11-admin-inventory.png) |
 
 ### 캡처 조건
+
+05·06·08·12는 최종 UI 수정 후 로컬 프로덕션 빌드에서 다시 캡처했습니다. 격리 평가 A01·A14의 기존 응답을 브라우저에서 재생했고, 업무 API에 연결하지 않았습니다. 선택지 수정과 삭제 취소, 모바일 가로 넘침도 확인했습니다.
 
 격리 Docker의 제품 Frontend를 Chrome으로 캡처했습니다. 02·03은 격리 Backend의 실제 공개 목록과 일반 검색 결과입니다. 12는 기존 A01 평가의 최초 검증본, 05·06은 A14의 실제 추가질문·선택과 후속 검증본을 재생한 화면입니다. 07·08은 같은 A14 자료를 저장본 UI에 표시했습니다. 로그인 상태, 잔여 횟수, 이어하기, 저장 목록 메타데이터, 오류 상태, 관리자 권한·관리 상태는 화면 재현용입니다. 관리자 카드의 제목·URL은 실제 공개 목록을 사용했습니다. 이번 캡처에서 상담 제출·저장·인쇄·관리자 등록 및 갱신을 새로 실행하지 않았습니다.

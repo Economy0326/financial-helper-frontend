@@ -137,7 +137,11 @@ try {
   assert.equal(await style(savedLink,"text-decoration-line"),"underline");
   await savedLink.click();
   await button("안내문 인쇄").waitFor();
-  assert.equal(await style(button("안내문 삭제"),"border-top-style"),"solid");
+  assert.equal(await style(button("삭제"),"border-top-style"),"solid");
+  await button("삭제").click();
+  await page.getByRole("dialog", {name:"저장한 안내문을 삭제할까요?"}).waitFor();
+  await page.keyboard.press("Escape");
+  assert(await button("안내문 인쇄").isVisible());
   owner=null;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByText("AI 상담은 로그인 후 이용할 수 있어요.",{exact:false}).waitFor();

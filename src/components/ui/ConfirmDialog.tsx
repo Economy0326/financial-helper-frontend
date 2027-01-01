@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef } from "react";
 
-export function ConfirmDialog({ title, description, confirmLabel, onCancel, onConfirm }: {
-  title: string; description: string; confirmLabel: string; onCancel: () => void; onConfirm: () => void;
+export function ConfirmDialog({ title, description, confirmLabel, cancelLabel = "취소", destructive = false, onCancel, onConfirm }: {
+  title: string; description: string; confirmLabel: string; cancelLabel?: string; destructive?: boolean; onCancel: () => void; onConfirm: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -19,8 +19,8 @@ export function ConfirmDialog({ title, description, confirmLabel, onCancel, onCo
     <h2 id={titleId} className="text-xl font-bold">{title}</h2>
     <p id={descriptionId} className="my-4">{description}</p>
     <div className="flex flex-wrap justify-end gap-3">
-      <button autoFocus type="button" className="min-h-12 rounded-control border px-5" onClick={onCancel}>취소</button>
-      <button type="button" className="min-h-12 rounded-control bg-primary px-5 font-bold text-white" onClick={onConfirm}>{confirmLabel}</button>
+      <button autoFocus type="button" className="min-h-12 rounded-control border px-5" onClick={onCancel}>{cancelLabel}</button>
+      <button type="button" className={`min-h-12 rounded-control px-5 font-bold text-white ${destructive ? "bg-danger" : "bg-primary"}`} onClick={onConfirm}>{confirmLabel}</button>
     </div>
   </dialog>;
 }
